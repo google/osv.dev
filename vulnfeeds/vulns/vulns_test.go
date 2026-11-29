@@ -322,6 +322,37 @@ func TestExtractAliases(t *testing.T) {
 	}
 }
 
+func TestIsValidID(t *testing.T) {
+	tests := []struct {
+		id   string
+		want bool
+	}{
+		{"CVE-2020-7647", true},
+		{"GHSA-fr26-qjc8-mvjx", true},
+		{"SNYK-JAVA-io.jooby_1:2-568806", true},
+		{"azAZ09:_.-", true},
+		{"", false},
+		{".", false},
+		{"..", false},
+		{"SNYK-JAVA-IOJOOBY-568806,", false},
+		{"id/slash", false},
+		{"id;semi", false},
+		{"id@at", false},
+		{"id[bracket", false},
+		{"id`backtick", false},
+		{"id{brace", false},
+		{"id space", false},
+		{"id\nnewline", false},
+		{"idé", false},
+	}
+
+	for _, tc := range tests {
+		if got := isValidID(tc.id); got != tc.want {
+			t.Errorf("isValidID(%q) = %v, want %v", tc.id, got, tc.want)
+		}
+	}
+}
+
 func TestEnglishDescription(t *testing.T) {
 	cveItem := loadTestData2("CVE-2022-36037")
 	description := models.EnglishDescription(cveItem.CVE.Descriptions)

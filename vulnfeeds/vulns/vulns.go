@@ -28,7 +28,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -627,18 +626,26 @@ func ClassifyReferenceLink(link string, tag string) osvschema.Reference_Type {
 	return osvschema.Reference_WEB
 }
 
-// validIDRegex matches identifiers containing only characters permitted by the OSV schema.
-// See https://ossf.github.io/osv-schema/#character-set-constraints.
-var validIDRegex = regexp.MustCompile(`^[a-zA-Z0-9:_.-]+$`)
-
 // isValidID reports whether id uses only characters permitted by the OSV schema
 // (^[a-zA-Z0-9:_.-]+$) and is not a relative path segment ("." or "..").
+// See https://ossf.github.io/osv-schema/#character-set-constraints.
 func isValidID(id string) bool {
-	if id == "." || id == ".." {
+	if id == "" || id == "." || id == ".." {
 		return false
 	}
+	for i := range len(id) {
+		c := id[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+			continue
+		case c == ':', c == '_', c == '.', c == '-':
+			continue
+		default:
+			return false
+		}
+	}
 
-	return validIDRegex.MatchString(id)
+	return true
 }
 
 // ExtractReferencedVulns extracts other vulnerability IDs from a CVE's references

@@ -1,2 +1,12 @@
 resources:
 - ../../../base/monitoring
+patches:
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: grafana
+    spec:
+      template:
+        spec:
+          serviceAccountName: osv-monitoring

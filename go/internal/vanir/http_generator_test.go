@@ -127,6 +127,27 @@ func TestHTTPSignatureGenerator_RetriesAndErrors(t *testing.T) {
 		t.Fatalf("retry failed: got=%+v err=%v attempts=%d", got, err, attempts.Load())
 	}
 
+	// Retries transient transport errors (e.g. abrupt connection drop) and succeeds.
+	var transportAttempts atomic.Int32
+	dropper := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if transportAttempts.Add(1) < 3 {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"signatures":{"0":[{"id":"OSV-DROP-1","signature_type":"Function","signature_version":"v1"}]}}`))
+	}))
+	t.Cleanup(dropper.Close)
+	dropGen := &HTTPSignatureGenerator{SandboxURL: dropper.URL, HTTPClient: dropper.Client(), retryBackoff: time.Millisecond}
+	got, err = dropGen.GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-DROP")}, "")
+	if err != nil || len(got["OSV-DROP"][0]) != 1 || transportAttempts.Load() != 3 {
+		t.Fatalf("transport retry failed: got=%+v err=%v attempts=%d", got, err, transportAttempts.Load())
+	}
+
 	// Does not retry 504 child timeout.
 	var timeoutAttempts atomic.Int32
 	timedOut := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -178,6 +199,27 @@ func TestHTTPSignatureGenerator_RetriesAndErrors(t *testing.T) {
 		_, err := (&HTTPSignatureGenerator{SandboxURL: srv.URL}).GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-ERR")}, "")
 		if err == nil || !strings.Contains(err.Error(), tc.wantSub) {
 			t.Errorf("%s: got err=%v, want substring %q", tc.name, err, tc.wantSub)
+		}
+	}
+}
+
+func TestRetryDelay(t *testing.T) {
+	for _, tc := range []struct {
+		attempt int
+		minWant time.Duration
+		maxWant time.Duration
+	}{
+		{1, 1 * time.Second, 2 * time.Second},
+		{2, 2 * time.Second, 4 * time.Second},
+		{3, 4 * time.Second, 8 * time.Second},
+		{4, 8 * time.Second, 16 * time.Second},
+		{10, maxRetryBackoff / 2, maxRetryBackoff},
+	} {
+		for range 20 {
+			d := retryDelay(2*time.Second, tc.attempt)
+			if d < tc.minWant || d > tc.maxWant {
+				t.Fatalf("retryDelay(2s, %d) = %v, want in [%v, %v]", tc.attempt, d, tc.minWant, tc.maxWant)
+			}
 		}
 	}
 }

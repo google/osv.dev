@@ -17,10 +17,13 @@ package vanir
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -37,8 +40,9 @@ import (
 const (
 	maxSandboxResponseBytes = 4 << 20 // 4 MiB max HTTP response from vanir-sandbox
 	maxSandboxErrBodyBytes  = 1024    // Truncate error bodies before logging
-	maxSandboxAttempts      = 3
-	defaultRetryBackoff     = 500 * time.Millisecond
+	maxSandboxAttempts      = 5
+	defaultRetryBackoff     = 2 * time.Second
+	maxRetryBackoff         = 30 * time.Second
 )
 
 func refuseRedirects(*http.Request, []*http.Request) error {
@@ -57,9 +61,6 @@ type sandboxGenerateResponse struct {
 
 // HTTPSignatureGenerator invokes the remote Cloud Run vanir-sandbox service over
 // Google OIDC-authenticated HTTPS (roles/run.invoker).
-//
-// TODO: Integrate with gitter's /commit-pack endpoint to relay cached shallow commit
-// packs instead of having vanir-sandbox fetch directly from upstream Git hosts.
 type HTTPSignatureGenerator struct {
 	SandboxURL   string
 	HTTPClient   *http.Client
@@ -120,6 +121,40 @@ func isRetryableSandboxStatus(code int) bool {
 		code == http.StatusServiceUnavailable
 }
 
+func isRetryableTransportError(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
+		return false
+	}
+	if _, ok := errors.AsType[x509.CertificateInvalidError](err); ok {
+		return false
+	}
+	if _, ok := errors.AsType[x509.HostnameError](err); ok {
+		return false
+	}
+	if strings.Contains(err.Error(), "unsupported protocol scheme") {
+		return false
+	}
+
+	return true
+}
+
+func retryDelay(base time.Duration, attempt int) time.Duration {
+	delay := base
+	for i := 1; i < attempt && delay < maxRetryBackoff; i++ {
+		delay = min(delay*2, maxRetryBackoff)
+	}
+	half := delay / 2
+	if half <= 0 {
+		return delay
+	}
+	// Equal jitter in [delay/2, delay] to spread retries across workers.
+	//nolint:gosec // G404: retry jitter does not require cryptographic randomness.
+	return half + rand.N(delay-half+1)
+}
+
 func isValidSignatureValue(val *structpb.Value) bool {
 	fields := val.GetStructValue().GetFields()
 	if fields == nil {
@@ -161,8 +196,11 @@ func (g *HTTPSignatureGenerator) generateSingle(ctx context.Context, vuln *osvsc
 	}
 
 	endpoint := strings.TrimRight(g.SandboxURL, "/") + "/v1/generate"
-	var respBytes []byte
-	var statusCode int
+	var (
+		respBytes  []byte
+		statusCode int
+		lastErr    error
+	)
 	for attempt := 1; attempt <= maxSandboxAttempts; attempt++ {
 		httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(reqPayload))
 		if err != nil {
@@ -172,25 +210,37 @@ func (g *HTTPSignatureGenerator) generateSingle(ctx context.Context, vuln *osvsc
 
 		resp, err := httpClient.Do(httpReq)
 		if err != nil {
-			return nil, fmt.Errorf("sandbox HTTP request failed for %s: %w", vuln.GetId(), err)
-		}
-		statusCode = resp.StatusCode
-		respBytes, err = io.ReadAll(io.LimitReader(resp.Body, maxSandboxResponseBytes+1))
-		resp.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("failed to read sandbox response for %s: %w", vuln.GetId(), err)
-		}
-		if statusCode == http.StatusOK || !isRetryableSandboxStatus(statusCode) || attempt == maxSandboxAttempts {
-			break
+			lastErr = fmt.Errorf("sandbox HTTP request failed for %s: %w", vuln.GetId(), err)
+			if !isRetryableTransportError(reqCtx, err) || attempt == maxSandboxAttempts {
+				return nil, lastErr
+			}
+		} else {
+			statusCode = resp.StatusCode
+			respBytes, err = io.ReadAll(io.LimitReader(resp.Body, maxSandboxResponseBytes+1))
+			resp.Body.Close()
+			if err != nil {
+				lastErr = fmt.Errorf("failed to read sandbox response for %s: %w", vuln.GetId(), err)
+				if !isRetryableTransportError(reqCtx, err) || attempt == maxSandboxAttempts {
+					return nil, lastErr
+				}
+			} else {
+				lastErr = nil
+				if statusCode == http.StatusOK || !isRetryableSandboxStatus(statusCode) || attempt == maxSandboxAttempts {
+					break
+				}
+			}
 		}
 
-		timer := time.NewTimer(backoff * time.Duration(attempt))
+		timer := time.NewTimer(retryDelay(backoff, attempt))
 		select {
 		case <-reqCtx.Done():
 			timer.Stop()
 			return nil, reqCtx.Err()
 		case <-timer.C:
 		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
 	}
 
 	if len(respBytes) > maxSandboxResponseBytes {

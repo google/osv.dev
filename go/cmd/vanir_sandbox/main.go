@@ -18,9 +18,6 @@
 // Each request processes a single vulnerability record under a unique non-root Linux UID,
 // isolated work directory, stripped environment, and fail-closed post-request UID process
 // reaping. Authentication is enforced by Cloud Run IAM (roles/run.invoker).
-//
-// TODO: Integrate with gitter's /commit-pack endpoint (--git-instead-ofs) so Git-only
-// requests can run offline inside an empty CLONE_NEWNET network namespace.
 package main
 
 import (

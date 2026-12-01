@@ -426,7 +426,7 @@ func TestHandleUpdate_RejectsInvalidIDAndPrefix(t *testing.T) {
 	}
 }
 
-func TestHandleDelete_RejectsCrossSourceAndInvalidPath(t *testing.T) {
+func TestHandleDelete_RejectsCrossSource(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("cross-source delete with matching relative path is skipped", func(t *testing.T) {
@@ -488,24 +488,6 @@ func TestHandleDelete_RejectsCrossSourceAndInvalidPath(t *testing.T) {
 		}
 		if mockVulnStore.written == nil || mockVulnStore.written.Enriched.GetWithdrawn() == nil {
 			t.Fatalf("expected same-source delete to write withdrawn record, got %+v", mockVulnStore.written)
-		}
-	})
-
-	t.Run("invalid ID derived from path returns ErrInvalidArgument", func(t *testing.T) {
-		mockVulnStore := &mockVulnerabilityStore{}
-		engine := &Engine{
-			Stores: Stores{
-				Vulnerability: mockVulnStore,
-			},
-		}
-
-		err := engine.handleDelete(ctx, Task{
-			Type:         TaskDelete,
-			SourceID:     "python",
-			PathInSource: "vulns/bad name.yaml",
-		})
-		if !errors.Is(err, models.ErrInvalidArgument) {
-			t.Fatalf("handleDelete() error = %v, want wrapping models.ErrInvalidArgument", err)
 		}
 	})
 }

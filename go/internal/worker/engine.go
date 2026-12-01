@@ -207,15 +207,6 @@ func withoutSemanticallyIgnoredFields(vuln *osvschema.Vulnerability) *osvschema.
 
 func (e *Engine) handleDelete(ctx context.Context, task Task) error {
 	id := idFromPath(task.PathInSource)
-	if !schema.IsValidID(id) {
-		logger.WarnContext(ctx, "Skipping deletion: invalid vulnerability ID derived from path",
-			slog.String("id", id),
-			slog.String("path", task.PathInSource),
-			slog.String("source", task.SourceID))
-		metrics.RecordWorkerFailedTask(metrics.WorkerErrorDelete, false)
-
-		return fmt.Errorf("%w: invalid vulnerability ID %q from path %q", models.ErrInvalidArgument, id, task.PathInSource)
-	}
 
 	// Fetch the 'Last Known Good' state from the DB
 	existing, ref, err := e.Stores.Vulnerability.GetWithMetadata(ctx, id)
@@ -283,7 +274,7 @@ func (e *Engine) handleDelete(ctx context.Context, task Task) error {
 // Note that this does not directly notify PyPI; a Cloud Run function
 // consumes from this topic to handle the actual notification.
 func (e *Engine) notifyPyPI(ctx context.Context, vuln, old *osvschema.Vulnerability) {
-	if e.Stores.PyPIPublisher == nil || !schema.IsValidID(vuln.GetId()) {
+	if e.Stores.PyPIPublisher == nil {
 		return
 	}
 

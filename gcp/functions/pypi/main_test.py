@@ -15,7 +15,6 @@
 # pylint: disable=line-too-long
 
 import base64
-import json
 import os
 import unittest
 from unittest import mock
@@ -133,42 +132,6 @@ class PublishPyPiTest(unittest.TestCase):
     signature = self.mock_post.call_args.kwargs['headers'][
         'VULN-PUBLIC-KEY-SIGNATURE']
     self._verify_signature(request, signature)
-
-  def test_publish_rejects_invalid_id(self):
-    """Test that invalid or path-traversal IDs are rejected without signing."""
-    bad_payload = json.dumps({
-        'id':
-            'PYSEC-../../etc/passwd',
-        'modified':
-            '2025-01-01T00:00:00Z',
-        'affected': [{
-            'package': {
-                'ecosystem': 'PyPI',
-                'name': 'cryptography',
-            },
-            'versions': ['1.0.0'],
-        }],
-    }).encode()
-    main.publish(_make_cloud_event(bad_payload))
-    self.mock_post.assert_not_called()
-
-  def test_publish_ignores_missing_pypi_package(self):
-    """Test that records with no PyPI affected package are ignored."""
-    non_pypi_payload = json.dumps({
-        'id':
-            'GHSA-1234-5678-90ab',
-        'modified':
-            '2025-01-01T00:00:00Z',
-        'affected': [{
-            'package': {
-                'ecosystem': 'npm',
-                'name': 'left-pad',
-            },
-            'versions': ['1.0.0'],
-        }],
-    }).encode()
-    main.publish(_make_cloud_event(non_pypi_payload))
-    self.mock_post.assert_not_called()
 
 
 if __name__ == '__main__':

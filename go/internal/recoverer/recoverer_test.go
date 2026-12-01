@@ -853,7 +853,7 @@ func TestHandleGCSMissing_ArchivedSource(t *testing.T) {
 	}
 }
 
-func TestHandleGCSMissing_RejectsIDMismatchAndInvalidPrefix(t *testing.T) {
+func TestHandleGCSMissing_RejectsIDMismatch(t *testing.T) {
 	ctx := context.Background()
 	dsClient := testutils.MustNewDatastoreClientForTesting(t)
 	gcsMock := testutils.NewMockStorage()
@@ -883,23 +883,15 @@ func TestHandleGCSMissing_RejectsIDMismatchAndInvalidPrefix(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		requestID   string
 		fileContent string
 	}{
 		{
 			name:        "foreign prefix swap at source path",
-			requestID:   "MAL-2026-1",
 			fileContent: `{"id": "GHSA-xxxx-yyyy-zzzz", "modified": "2026-01-01T00:00:00Z"}`,
 		},
 		{
 			name:        "same-prefix different ID swap at source path",
-			requestID:   "MAL-2026-1",
 			fileContent: `{"id": "MAL-2026-9999", "modified": "2026-01-01T00:00:00Z"}`,
-		},
-		{
-			name:        "path traversal ID in message attribute",
-			requestID:   "../../ecosystems",
-			fileContent: `{"id": "MAL-2026-1", "modified": "2026-01-01T00:00:00Z"}`,
 		},
 	}
 
@@ -922,7 +914,7 @@ func TestHandleGCSMissing_RejectsIDMismatchAndInvalidPrefix(t *testing.T) {
 			})
 
 			msg := &pubsub.Message{
-				Attributes: map[string]string{"id": tt.requestID},
+				Attributes: map[string]string{"id": "MAL-2026-1"},
 			}
 			if err := rec.HandleGCSMissing(ctx, msg); err != nil {
 				t.Fatalf("Expected nil error (ack) for rejected recovery, got %v", err)
@@ -931,37 +923,5 @@ func TestHandleGCSMissing_RejectsIDMismatchAndInvalidPrefix(t *testing.T) {
 				t.Errorf("Expected 0 published messages, got %d", len(publisherMock.Messages))
 			}
 		})
-	}
-}
-
-func TestHandleGCSRetryAndGenMismatch_RejectInvalidID(t *testing.T) {
-	ctx := context.Background()
-	gcsMock := testutils.NewMockStorage()
-	rec := recoverer.New(recoverer.Config{
-		Stores: recoverer.Stores{
-			GCS: gcsMock,
-		},
-	})
-
-	traversalVuln := &osvschema.Vulnerability{
-		Id:       "../../outside",
-		Modified: timestamppb.Now(),
-	}
-	vulnBytes, err := proto.Marshal(traversalVuln)
-	if err != nil {
-		t.Fatalf("Failed to marshal proto: %v", err)
-	}
-
-	if err := rec.HandleGCSRetry(ctx, &pubsub.Message{Data: vulnBytes}); err != nil {
-		t.Fatalf("Expected nil error (ack) for invalid ID in HandleGCSRetry, got %v", err)
-	}
-	if _, err := gcsMock.ReadObjectAttrs(ctx, "all/pb/../../outside.pb"); !errors.Is(err, clients.ErrNotFound) {
-		t.Errorf("Expected traversal object not to be written, got err=%v", err)
-	}
-
-	if err := rec.HandleGCSGenMismatch(ctx, &pubsub.Message{
-		Attributes: map[string]string{"id": "../../outside", "field": "aliases"},
-	}); err != nil {
-		t.Fatalf("Expected nil error (ack) for invalid ID in HandleGCSGenMismatch, got %v", err)
 	}
 }

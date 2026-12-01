@@ -155,11 +155,6 @@ func (r *Recoverer) HandleGCSRetry(ctx context.Context, m *pubsub.Message) error
 	}
 
 	vulnID := vuln.GetId()
-	if !schema.IsValidID(vulnID) {
-		logger.ErrorContext(ctx, "gcs_retry: invalid vulnerability id, ignoring message", slog.String("id", vulnID))
-
-		return nil
-	}
 	logger.InfoContext(ctx, "gcs_retry: vulnerability", slog.String("id", vulnID))
 	modified := vuln.GetModified().AsTime()
 	path := fmt.Sprintf("all/pb/%s.pb", vulnID)
@@ -196,20 +191,12 @@ func (r *Recoverer) HandleGCSRetry(ctx context.Context, m *pubsub.Message) error
 // errArchivedSource is returned when re-importing from an archived SourceRepository is refused.
 var errArchivedSource = errors.New("source repository is archived")
 
-// errInvalidVulnerability is returned when recovered vulnerability data fails ID or prefix validation.
-var errInvalidVulnerability = errors.New("invalid vulnerability")
-
 // HandleGCSMissing handles a failed GCS read by triggering a reimport.
 func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) error {
 	vulnID := m.Attributes["id"]
 	logger.InfoContext(ctx, "gcs_missing: vulnerability", slog.String("id", vulnID))
 	if vulnID == "" {
 		logger.ErrorContext(ctx, "gcs_missing: message missing id attribute")
-
-		return nil
-	}
-	if !schema.IsValidID(vulnID) {
-		logger.ErrorContext(ctx, "gcs_missing: invalid vulnerability id, ignoring message", slog.String("id", vulnID))
 
 		return nil
 	}
@@ -240,11 +227,6 @@ func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) err
 	if err != nil {
 		if errors.Is(err, errArchivedSource) {
 			logger.WarnContext(ctx, "gcs_missing: skipping re-import for archived source", slog.String("id", vulnID), slog.String("source", source))
-
-			return nil
-		}
-		if errors.Is(err, errInvalidVulnerability) {
-			logger.ErrorContext(ctx, "gcs_missing: rejecting invalid recovered vulnerability", slog.String("id", vulnID), slog.String("source_id", vuln.SourceID), slog.Any("error", err))
 
 			return nil
 		}
@@ -388,12 +370,6 @@ func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath strin
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse vulnerability data for %s:%s: %w", source, vulnPath, err)
 	}
-	if !schema.IsValidID(parsedID) {
-		return nil, fmt.Errorf("%w: invalid ID %q in %s:%s", errInvalidVulnerability, parsedID, source, vulnPath)
-	}
-	if !schema.HasValidPrefix(parsedID, sourceRepo.IDPrefixes) {
-		return nil, fmt.Errorf("%w: ID %q does not match allowed prefixes %v for source %s", errInvalidVulnerability, parsedID, sourceRepo.IDPrefixes, source)
-	}
 
 	return &DownloadedVulnData{
 		ID:             parsedID,
@@ -443,11 +419,6 @@ func (r *Recoverer) HandleGCSGenMismatch(ctx context.Context, m *pubsub.Message)
 	logger.InfoContext(ctx, "gcs_gen_mismatch: vulnerability", slog.String("id", vulnID), slog.String("field", fieldStr))
 	if vulnID == "" || fieldStr == "" {
 		logger.ErrorContext(ctx, "gcs_gen_mismatch: message missing id or field attribute")
-
-		return nil
-	}
-	if !schema.IsValidID(vulnID) {
-		logger.ErrorContext(ctx, "gcs_gen_mismatch: invalid vulnerability id, ignoring message", slog.String("id", vulnID))
 
 		return nil
 	}

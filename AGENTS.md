@@ -450,6 +450,7 @@ Before working on one of these tasks, read the linked documentation:
 | API snapshot / integration tests | [`tools/apitester/README.md`](tools/apitester/README.md) |
 | Changing per-repo Git enumeration behavior (branches, cherry-picks) | [`go/cmd/tools/repo-allowlist-sync/README.md`](go/cmd/tools/repo-allowlist-sync/README.md) |
 | Reimporting or fixing records | [`go/cmd/tools/reimport-tui/README.md`](go/cmd/tools/reimport-tui/README.md), [`tools/datafix/README.md`](tools/datafix/README.md) |
+| Auditing stored vulnerability IDs and source prefixes | [`go/cmd/tools/audit-vuln-ids/README.md`](go/cmd/tools/audit-vuln-ids/README.md) |
 | Exporter output layout | [`go/cmd/exporter/README.md`](go/cmd/exporter/README.md) |
 | Vulnfeeds converters / CVE5 extraction | [`vulnfeeds/README.md`](vulnfeeds/README.md), [`vulnfeeds/conversion/cve5/README.md`](vulnfeeds/conversion/cve5/README.md) |
 | Metrics and Grafana dashboards | [Monitoring README](deployment/clouddeploy/gke-workers/base/monitoring/README.md) |

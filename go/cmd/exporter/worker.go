@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/osv.dev/go/internal/osvutil/schema"
 	"github.com/google/osv.dev/go/logger"
 	"github.com/ossf/osv-schema/bindings/go/osvschema"
 	"go.opentelemetry.io/otel"
@@ -257,6 +258,10 @@ func writeZIP(ctx context.Context, path string, allVulns []vulnMeta, outCh chan<
 
 	wr := zip.NewWriter(tmpZip)
 	for _, vuln := range allVulns {
+		if !schema.IsValidID(vuln.id) {
+			logger.ErrorContext(ctx, "skipping vulnerability with invalid ID in zip file", slog.String("path", path), slog.String("id", vuln.id))
+			continue
+		}
 		w, err := wr.CreateRaw(&zip.FileHeader{
 			Name:               vuln.id + ".json",
 			Modified:           vuln.modified,

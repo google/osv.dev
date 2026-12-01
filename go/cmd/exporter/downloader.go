@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/google/osv.dev/go/internal/osvutil"
+	"github.com/google/osv.dev/go/internal/osvutil/schema"
 	"github.com/google/osv.dev/go/logger"
 	"github.com/google/osv.dev/go/osv/clients"
 	"github.com/ossf/osv-schema/bindings/go/osvschema"
@@ -48,6 +49,11 @@ func downloadThenProcessor(ctx context.Context, cancel context.CancelFunc, clien
 				return
 			}
 			logger.ErrorContext(ctx, "failed to unmarshal vulnerability", slog.String("obj", path), slog.Any("err", err))
+
+			continue
+		}
+		if !schema.IsValidID(vuln.GetId()) {
+			logger.ErrorContext(ctx, "skipping vulnerability with invalid ID", slog.String("obj", path), slog.String("id", vuln.GetId()))
 
 			continue
 		}
@@ -96,7 +102,7 @@ func downloadThenProcessor(ctx context.Context, cancel context.CancelFunc, clien
 		for _, aff := range vuln.GetAffected() {
 			eco := aff.GetPackage().GetEcosystem()
 			eco, _, _ = strings.Cut(eco, ":")
-			if eco != "" {
+			if eco != "" && eco != "." && eco != ".." && !strings.ContainsAny(eco, `/\`) {
 				ecosystems[eco] = struct{}{}
 			}
 			for _, ref := range aff.GetRanges() {

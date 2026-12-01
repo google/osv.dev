@@ -155,6 +155,11 @@ func (r *Recoverer) HandleGCSRetry(ctx context.Context, m *pubsub.Message) error
 	}
 
 	vulnID := vuln.GetId()
+	if !schema.IsValidID(vulnID) {
+		logger.ErrorContext(ctx, "gcs_retry: invalid vulnerability id, ignoring message", slog.String("id", vulnID))
+
+		return nil
+	}
 	logger.InfoContext(ctx, "gcs_retry: vulnerability", slog.String("id", vulnID))
 	modified := vuln.GetModified().AsTime()
 	path := fmt.Sprintf("all/pb/%s.pb", vulnID)
@@ -191,12 +196,20 @@ func (r *Recoverer) HandleGCSRetry(ctx context.Context, m *pubsub.Message) error
 // errArchivedSource is returned when re-importing from an archived SourceRepository is refused.
 var errArchivedSource = errors.New("source repository is archived")
 
+// errInvalidVulnerability is returned when recovered vulnerability data fails ID or prefix validation.
+var errInvalidVulnerability = errors.New("invalid vulnerability")
+
 // HandleGCSMissing handles a failed GCS read by triggering a reimport.
 func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) error {
 	vulnID := m.Attributes["id"]
 	logger.InfoContext(ctx, "gcs_missing: vulnerability", slog.String("id", vulnID))
 	if vulnID == "" {
 		logger.ErrorContext(ctx, "gcs_missing: message missing id attribute")
+
+		return nil
+	}
+	if !schema.IsValidID(vulnID) {
+		logger.ErrorContext(ctx, "gcs_missing: invalid vulnerability id, ignoring message", slog.String("id", vulnID))
 
 		return nil
 	}
@@ -230,9 +243,22 @@ func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) err
 
 			return nil
 		}
+		if errors.Is(err, errInvalidVulnerability) {
+			logger.ErrorContext(ctx, "gcs_missing: rejecting invalid recovered vulnerability", slog.String("id", vulnID), slog.String("source_id", vuln.SourceID), slog.Any("error", err))
+
+			return nil
+		}
 		logger.ErrorContext(ctx, "gcs_missing: failed to download vuln data", slog.String("id", vulnID), slog.String("source_id", vuln.SourceID), slog.Any("error", err))
 
 		return err
+	}
+	if downloaded.ID != vulnID {
+		logger.ErrorContext(ctx, "gcs_missing: recovered vulnerability ID does not match requested ID",
+			slog.String("expected_id", vulnID),
+			slog.String("actual_id", downloaded.ID),
+			slog.String("source_id", vuln.SourceID))
+
+		return nil
 	}
 
 	msg := taskmsg.NewUpdateMessage(ctx, taskmsg.UpdateParams{
@@ -257,6 +283,7 @@ func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) err
 
 // DownloadedVulnData holds the parsed JSON and source provenance of a recovered vulnerability.
 type DownloadedVulnData struct {
+	ID             string
 	JSON           []byte
 	OriginalSHA256 string
 	GitCommit      string
@@ -357,12 +384,19 @@ func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath strin
 	sum := sha256.Sum256(rawData)
 	originalSHA256 := hex.EncodeToString(sum[:])
 
-	jsonData, err := parseVulnerabilityJSON(rawData, sourceRepo.Extension, vulnPath, sourceRepo.KeyPath)
+	jsonData, parsedID, err := parseVulnerabilityJSON(rawData, sourceRepo.Extension, vulnPath, sourceRepo.KeyPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse vulnerability data for %s:%s: %w", source, vulnPath, err)
 	}
+	if !schema.IsValidID(parsedID) {
+		return nil, fmt.Errorf("%w: invalid ID %q in %s:%s", errInvalidVulnerability, parsedID, source, vulnPath)
+	}
+	if !schema.HasValidPrefix(parsedID, sourceRepo.IDPrefixes) {
+		return nil, fmt.Errorf("%w: ID %q does not match allowed prefixes %v for source %s", errInvalidVulnerability, parsedID, sourceRepo.IDPrefixes, source)
+	}
 
 	return &DownloadedVulnData{
+		ID:             parsedID,
 		JSON:           jsonData,
 		OriginalSHA256: originalSHA256,
 		GitCommit:      gitCommit,
@@ -370,7 +404,7 @@ func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath strin
 	}, nil
 }
 
-func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]byte, error) {
+func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]byte, string, error) {
 	data := bytes.ToValidUTF8(raw, []byte("\uFFFD"))
 	if bytes.IndexByte(data, 0) >= 0 {
 		data = bytes.ReplaceAll(data, []byte{0}, []byte("\uFFFD"))
@@ -379,7 +413,7 @@ func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]
 	if ext == ".yaml" || ext == ".yml" || strings.HasSuffix(strings.ToLower(vulnPath), ".yaml") || strings.HasSuffix(strings.ToLower(vulnPath), ".yml") {
 		jsonBytes, err := yaml.ToJSON(data)
 		if err != nil {
-			return nil, fmt.Errorf("failed to convert YAML to JSON: %w", err)
+			return nil, "", fmt.Errorf("failed to convert YAML to JSON: %w", err)
 		}
 		data = jsonBytes
 	}
@@ -387,7 +421,7 @@ func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]
 	if keyPath != "" {
 		res := gjson.GetBytes(data, keyPath)
 		if !res.Exists() {
-			return nil, fmt.Errorf("key path %q not found in data", keyPath)
+			return nil, "", fmt.Errorf("key path %q not found in data", keyPath)
 		}
 		data = []byte(res.Raw)
 	}
@@ -396,10 +430,10 @@ func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]
 	var vulnProto osvschema.Vulnerability
 	unmarshalOptions := protojson.UnmarshalOptions{DiscardUnknown: true}
 	if err := unmarshalOptions.Unmarshal(data, &vulnProto); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal OSV proto: %w", err)
+		return nil, "", fmt.Errorf("failed to unmarshal OSV proto: %w", err)
 	}
 
-	return data, nil
+	return data, vulnProto.GetId(), nil
 }
 
 // HandleGCSGenMismatch handles a generation mismatch when attempting to update a part of a record.
@@ -409,6 +443,11 @@ func (r *Recoverer) HandleGCSGenMismatch(ctx context.Context, m *pubsub.Message)
 	logger.InfoContext(ctx, "gcs_gen_mismatch: vulnerability", slog.String("id", vulnID), slog.String("field", fieldStr))
 	if vulnID == "" || fieldStr == "" {
 		logger.ErrorContext(ctx, "gcs_gen_mismatch: message missing id or field attribute")
+
+		return nil
+	}
+	if !schema.IsValidID(vulnID) {
+		logger.ErrorContext(ctx, "gcs_gen_mismatch: invalid vulnerability id, ignoring message", slog.String("id", vulnID))
 
 		return nil
 	}

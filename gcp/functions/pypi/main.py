@@ -14,6 +14,8 @@
 """Cloud function for publishing PyPI vulnerabilities."""
 import base64
 import json
+import logging
+import re
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
@@ -28,6 +30,15 @@ _ENDPOINT = 'https://pypi.org/_/vulnerabilities/osv/report'
 _TIMEOUT = 30  # Timeout for HTTP(S) requests
 _PROJECT_ID = '651737493649'
 _SECRET_NAME = f'projects/{_PROJECT_ID}/secrets/pypi-key/versions/latest'
+_MAX_ID_LEN = 256
+_VALID_ID_RE = re.compile(r'^[a-zA-Z0-9:_.-]+$')
+
+
+def _is_valid_id(vuln_id: str) -> bool:
+  """Validate that vuln_id matches the OSV schema ID rules."""
+  if not vuln_id or vuln_id in ('.', '..') or len(vuln_id) > _MAX_ID_LEN:
+    return False
+  return bool(_VALID_ID_RE.match(vuln_id))
 
 
 def _get_private_key():
@@ -42,10 +53,10 @@ def publish(cloud_event):
   """Publish PyPI vulnerability."""
   data = json.loads(base64.b64decode(cloud_event.data['message']['data']))
   vulnerability = osv.parse_vulnerability_from_dict(data)
-
-  key_data = _get_private_key()
-  private_key = serialization.load_pem_private_key(
-      data=key_data['key'].encode(), password=None)
+  if not _is_valid_id(vulnerability.id):
+    logging.error('Ignoring PyPI notification with invalid ID: %r',
+                  vulnerability.id)
+    return
 
   # TODO: Support multiple packages. Currently this only takes the first
   # package.
@@ -73,6 +84,15 @@ def publish(cloud_event):
           events.append({'fixed': evt.fixed})
 
     versions.extend(affected.versions)
+
+  if not package_name:
+    logging.error('Ignoring PyPI notification without PyPI package: %s',
+                  vulnerability.id)
+    return
+
+  key_data = _get_private_key()
+  private_key = serialization.load_pem_private_key(
+      data=key_data['key'].encode(), password=None)
 
   if vulnerability.HasField('withdrawn'):
     events = []

@@ -297,3 +297,48 @@ func TestMarshalToJSON_IsCompact(t *testing.T) {
 		t.Errorf("marshalToJSON output is not compact.\nGot:       %s\nCompacted: %s", string(got), compacted.String())
 	}
 }
+
+func TestExporterPipeline_SkipsInvalidVulnID(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	vulnStorage := testutils.NewMockStorage()
+	badVuln := &osvschema.Vulnerability{
+		Id:       "../../escaped",
+		Modified: timestamppb.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+		Affected: []*osvschema.Affected{
+			{
+				Package: &osvschema.Package{
+					Ecosystem: "PyPI",
+					Name:      "requests",
+				},
+			},
+		},
+	}
+	pbBytes, err := proto.Marshal(badVuln)
+	if err != nil {
+		t.Fatalf("failed to marshal proto: %v", err)
+	}
+	_ = vulnStorage.WriteObject(ctx, "all/pb/bad", pbBytes, nil)
+
+	inCh := make(chan string, 1)
+	routerCh := make(chan processedVuln, 1)
+	writeCh := make(chan writeMsg, 10)
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go downloadThenProcessor(ctx, cancel, vulnStorage, inCh, routerCh, writeCh, &wg)
+
+	inCh <- "all/pb/bad"
+	close(inCh)
+	wg.Wait()
+	close(routerCh)
+	close(writeCh)
+
+	if len(routerCh) != 0 {
+		t.Errorf("expected invalid ID record not to be routed to ZIP builder, got %d items", len(routerCh))
+	}
+	if len(writeCh) != 0 {
+		t.Errorf("expected invalid ID record not to enqueue GCS JSON writes, got %d items", len(writeCh))
+	}
+}

@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -52,8 +53,9 @@ func (m mockSourceRepoStore) Get(_ context.Context, _ string) (*models.SourceRep
 type mockVulnerabilityStore struct {
 	models.VulnerabilityStore
 
-	existing *osvschema.Vulnerability
-	written  *models.WriteRequest
+	existing    *osvschema.Vulnerability
+	existingRef *models.VulnSourceRef
+	written     *models.WriteRequest
 }
 
 func (m *mockVulnerabilityStore) GetFull(_ context.Context, _ string) (*osvschema.Vulnerability, error) {
@@ -62,6 +64,14 @@ func (m *mockVulnerabilityStore) GetFull(_ context.Context, _ string) (*osvschem
 	}
 
 	return m.existing, nil
+}
+
+func (m *mockVulnerabilityStore) GetWithMetadata(_ context.Context, _ string) (*osvschema.Vulnerability, *models.VulnSourceRef, error) {
+	if m.existing == nil {
+		return nil, nil, models.ErrNotFound
+	}
+
+	return m.existing, m.existingRef, nil
 }
 
 func (m *mockVulnerabilityStore) Write(_ context.Context, req models.WriteRequest) error {
@@ -358,5 +368,156 @@ func TestIsSemanticallyDifferent(t *testing.T) {
 				t.Errorf("isSemanticallyDifferent() modified its inputs")
 			}
 		})
+	}
+}
+
+func TestHandleUpdate_RejectsInvalidIDAndPrefix(t *testing.T) {
+	ctx := context.Background()
+
+	tests := []struct {
+		name string
+		vuln *osvschema.Vulnerability
+	}{
+		{
+			name: "nil vuln",
+			vuln: nil,
+		},
+		{
+			name: "path traversal ID",
+			vuln: &osvschema.Vulnerability{Id: "MAL-../../etc/passwd"},
+		},
+		{
+			name: "disallowed source prefix",
+			vuln: &osvschema.Vulnerability{Id: "PYSEC-2026-1"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockVulnStore := &mockVulnerabilityStore{}
+			engine := &Engine{
+				Stores: Stores{
+					SourceRepo: mockSourceRepoStore{
+						repo: &models.SourceRepository{
+							Name:       "malicious-packages",
+							IDPrefixes: []string{"MAL-"},
+						},
+					},
+					Vulnerability: mockVulnStore,
+				},
+			}
+
+			err := engine.handleUpdate(ctx, Task{
+				Type:         TaskUpdate,
+				SourceID:     "malicious-packages",
+				PathInSource: "osv/MAL-2026-1.json",
+				Vuln:         tt.vuln,
+			})
+			if !errors.Is(err, models.ErrInvalidArgument) {
+				t.Fatalf("handleUpdate() error = %v, want wrapping models.ErrInvalidArgument", err)
+			}
+			if !isNonRetryableTaskError(err) {
+				t.Errorf("isNonRetryableTaskError(%v) = false, want true", err)
+			}
+			if mockVulnStore.written != nil {
+				t.Errorf("expected no write on rejected update, got %+v", mockVulnStore.written)
+			}
+		})
+	}
+}
+
+func TestHandleDelete_RejectsCrossSourceAndInvalidPath(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("cross-source delete with matching relative path is skipped", func(t *testing.T) {
+		mockVulnStore := &mockVulnerabilityStore{
+			existing: &osvschema.Vulnerability{
+				Id:       "PYSEC-2026-10",
+				Modified: timestamppb.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+			},
+			existingRef: &models.VulnSourceRef{
+				ID:     "PYSEC-2026-10",
+				Source: "python",
+				Path:   "vulns/PYSEC-2026-10.yaml",
+			},
+		}
+		engine := &Engine{
+			Stores: Stores{
+				Vulnerability: mockVulnStore,
+			},
+		}
+
+		err := engine.handleDelete(ctx, Task{
+			Type:         TaskDelete,
+			SourceID:     "r",
+			PathInSource: "vulns/PYSEC-2026-10.yaml",
+		})
+		if err != nil {
+			t.Fatalf("handleDelete() unexpected error: %v", err)
+		}
+		if mockVulnStore.written != nil {
+			t.Fatalf("expected cross-source delete not to write withdrawn record, got %+v", mockVulnStore.written)
+		}
+	})
+
+	t.Run("same-source matching path withdraws record", func(t *testing.T) {
+		mockVulnStore := &mockVulnerabilityStore{
+			existing: &osvschema.Vulnerability{
+				Id:       "PYSEC-2026-10",
+				Modified: timestamppb.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+			},
+			existingRef: &models.VulnSourceRef{
+				ID:     "PYSEC-2026-10",
+				Source: "python",
+				Path:   "vulns/PYSEC-2026-10.yaml",
+			},
+		}
+		engine := &Engine{
+			Stores: Stores{
+				Vulnerability: mockVulnStore,
+			},
+		}
+
+		err := engine.handleDelete(ctx, Task{
+			Type:         TaskDelete,
+			SourceID:     "python",
+			PathInSource: "vulns/PYSEC-2026-10.yaml",
+		})
+		if err != nil {
+			t.Fatalf("handleDelete() unexpected error: %v", err)
+		}
+		if mockVulnStore.written == nil || mockVulnStore.written.Enriched.GetWithdrawn() == nil {
+			t.Fatalf("expected same-source delete to write withdrawn record, got %+v", mockVulnStore.written)
+		}
+	})
+
+	t.Run("invalid ID derived from path returns ErrInvalidArgument", func(t *testing.T) {
+		mockVulnStore := &mockVulnerabilityStore{}
+		engine := &Engine{
+			Stores: Stores{
+				Vulnerability: mockVulnStore,
+			},
+		}
+
+		err := engine.handleDelete(ctx, Task{
+			Type:         TaskDelete,
+			SourceID:     "python",
+			PathInSource: "vulns/bad name.yaml",
+		})
+		if !errors.Is(err, models.ErrInvalidArgument) {
+			t.Fatalf("handleDelete() error = %v, want wrapping models.ErrInvalidArgument", err)
+		}
+	})
+}
+
+func TestIsNonRetryableTaskError(t *testing.T) {
+	if !isNonRetryableTaskError(models.ErrSourceMismatch) {
+		t.Errorf("expected ErrSourceMismatch to be non-retryable")
+	}
+	if !isNonRetryableTaskError(models.ErrInvalidArgument) {
+		t.Errorf("expected ErrInvalidArgument to be non-retryable")
+	}
+	if isNonRetryableTaskError(errors.New("transient network timeout")) {
+		t.Errorf("expected transient error to be retryable")
 	}
 }

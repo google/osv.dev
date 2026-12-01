@@ -29,8 +29,12 @@ locals {
 module "osv_pipeline" {
   source = "../../modules/osv_pipeline"
 
-  project_id                                     = "oss-vdb-test"
-  deployment_service_account_email               = var.deployment_service_account_email
+  project_id                       = "oss-vdb-test"
+  deployment_service_account_email = var.deployment_service_account_email
+  migrator_deployer_service_account_emails = compact([
+    var.deployment_service_account_email,
+    var.terraform_service_account_email,
+  ])
   vulnerabilities_export_bucket                  = "osv-test-vulnerabilities"
   affected_commits_backups_bucket                = "osv-test-affected-commits"
   affected_commits_backups_bucket_retention_days = 2
@@ -41,9 +45,10 @@ module "osv_pipeline" {
     "cves",
   ]
 
-  cluster_location = "us-west2-b"
+  cluster_location         = "us-west2-b"
+  enable_workload_identity = true
 
-  postgres_tier              = "db-perf-optimized-N-4"
+  postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
 }
 
@@ -52,6 +57,9 @@ module "osv_test" {
 
   project_id                       = "oss-vdb-test"
   worker_service_account_email     = module.osv_pipeline.worker_service_account_email
+  enable_workload_identity         = true
+  workload_identity_pool           = module.osv_pipeline.workload_identity_pool
+  backup_service_account_email     = module.osv_pipeline.backup_service_account_email
   deployment_service_account_email = var.deployment_service_account_email
   frontend_deployer_service_account_emails = compact([
     var.deployment_service_account_email,
@@ -163,7 +171,7 @@ variable "deployment_service_account_email" {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Terraform runner service account email granted actAs on the frontend service account."
+  description = "Terraform runner service account email granted actAs on the frontend and migrator service accounts."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 

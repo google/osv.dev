@@ -47,6 +47,7 @@ module "osv_pipeline" {
 
   cluster_location         = "us-west2-b"
   enable_workload_identity = true
+  enable_gke_metadata      = true
 
   postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"

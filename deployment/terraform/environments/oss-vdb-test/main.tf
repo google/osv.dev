@@ -45,7 +45,9 @@ module "osv_pipeline" {
     "cves",
   ]
 
-  cluster_location = "us-west2-b"
+  cluster_location         = "us-west2-b"
+  enable_workload_identity = true
+  enable_gke_metadata      = true
 
   postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
@@ -56,6 +58,9 @@ module "osv_test" {
 
   project_id                       = "oss-vdb-test"
   worker_service_account_email     = module.osv_pipeline.worker_service_account_email
+  enable_workload_identity         = true
+  workload_identity_pool           = module.osv_pipeline.workload_identity_pool
+  backup_service_account_email     = module.osv_pipeline.backup_service_account_email
   deployment_service_account_email = var.deployment_service_account_email
   frontend_deployer_service_account_emails = compact([
     var.deployment_service_account_email,
@@ -85,7 +90,7 @@ module "osv_api" {
 
   project_id                     = "oss-vdb-test"
   api_url                        = "api.test.osv.dev"
-  esp_version                    = "2.57.2"
+  esp_version                    = "2.57.3"
   frontend_service_account_email = module.osv_test.frontend_service_account_email
   service_account_email          = module.osv_test.frontend_service_account_email
 
@@ -176,11 +181,11 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     external = {
       source  = "hashicorp/external"

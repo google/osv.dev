@@ -39,7 +39,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 COPY . /src/
 
-FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine@sha256:31e27958892650f753ecf6fab1c4aebc4f0bfdc55c6364da8902c62b852791cf AS gcloud-alpine
+FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine@sha256:f33bd5b0a734c5728b84172a8b6d84a669b25629a7a4d782c24c57b494870334 AS gcloud-alpine
 
 FROM gcloud-alpine AS gcloud-alpine-jq
 RUN apk --no-cache add jq

@@ -1,5 +1,5 @@
 # Use an official Ruby runtime as a parent image.
-FROM ruby:4@sha256:d907e08a8558207d221f257afe1bfc3e274a12bac035d8bbc9049b01b5364140
+FROM ruby:4@sha256:809c24829068d905f8bddfeea730e76f6ca8b5f676df13369657c43f72875661
 
 # Set the working directory in the container.
 WORKDIR /usr/src/app

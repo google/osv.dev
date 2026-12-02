@@ -147,6 +147,18 @@ func TestNormalizeVersion(t *testing.T) {
 			expectedOk:                false,
 		},
 		{
+			description:               "Only pre-release labels",
+			inputVersion:              "alpha-beta",
+			expectedNormalizedVersion: "",
+			expectedOk:                false,
+		},
+		{
+			description:               "Several leading words that match a label",
+			inputVersion:              "source-archive-1.0",
+			expectedNormalizedVersion: "1-0",
+			expectedOk:                true,
+		},
+		{
 			description:               "Valid supported version #1",
 			inputVersion:              "1.0",
 			expectedNormalizedVersion: "1-0",

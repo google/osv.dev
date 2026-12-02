@@ -130,12 +130,13 @@ func NormalizeVersion(version string) (normalizedVersion string, e error) {
 	if components == nil {
 		return "", fmt.Errorf("%q is not a supported version", version)
 	}
-	// If the very first component happens to accidentally match the strings we support, remove it.
-	// This is necessary because of the lack of negative lookbehind assertion support in RE2.
-	if validVersionText.MatchString(components[0]) {
+	// Leading components that happen to match the strings we support (e.g. "rc" in "source") are not
+	// part of the version, so remove them. This is necessary because of the lack of negative lookbehind
+	// assertion support in RE2.
+	for len(components) > 0 && validVersionText.MatchString(components[0]) {
 		components = slices.Delete(components, 0, 1)
 	}
-	// A version made only of a pre-release label (e.g. "rc1") has nothing left to compare.
+	// A version made only of pre-release labels (e.g. "rc1") has nothing left to compare.
 	if len(components) == 0 {
 		return "", fmt.Errorf("%q has no version number", version)
 	}

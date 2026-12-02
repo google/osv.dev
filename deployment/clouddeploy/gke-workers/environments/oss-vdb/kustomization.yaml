@@ -1,5 +1,6 @@
 resources:
 - ../../base
+- service-accounts.yaml
 # Uncomment once out-of-band prerequisites in oss-vdb are provisioned:
 #   1. K8s Secret `grafana-iap-oauth` in `default` namespace (IAP OAuth client + IAP accessor IAM)
 #   2. Applied Terraform `google_compute_global_address.grafana_ingress_ip` (`deployment/terraform/environments/oss-vdb`)

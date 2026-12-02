@@ -46,7 +46,8 @@ module "osv_pipeline" {
     "cves",
   ]
 
-  create_oss_fuzz_subnet = true
+  create_oss_fuzz_subnet   = true
+  enable_workload_identity = true
 
   postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
@@ -57,6 +58,9 @@ module "osv" {
 
   project_id                       = "oss-vdb"
   worker_service_account_email     = module.osv_pipeline.worker_service_account_email
+  enable_workload_identity         = true
+  workload_identity_pool           = module.osv_pipeline.workload_identity_pool
+  backup_service_account_email     = module.osv_pipeline.backup_service_account_email
   deployment_service_account_email = "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com"
   frontend_deployer_service_account_emails = [
     "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com",

@@ -52,6 +52,7 @@ func run() error {
 
 	datastoreID := envOrDefault("DATASTORE_DATABASE_ID", "")
 	vulnBucket := envOrDefault("OSV_VULNERABILITIES_BUCKET", "osv-test-vulnerabilities")
+	cveConversionBucket := os.Getenv("OSV_CVE_CONVERSION_BUCKET")
 	metricsPort := envOrDefault("METRICS_PORT", "9090")
 
 	if metricsPort != "" {
@@ -79,11 +80,17 @@ func run() error {
 		defer monitoringClient.Close()
 	}
 
+	var cveConversionStore clients.CloudStorage
+	if cveConversionBucket != "" {
+		cveConversionStore = clients.NewGCSClient(gcsClient, cveConversionBucket)
+	}
+
 	collector := NewCollector(Stores{
-		SourceRepo:     osvdatastore.NewSourceRepositoryStore(dsClient),
-		JobData:        osvdatastore.NewJobDataStore(dsClient),
-		ImportFindings: osvdatastore.NewImportFindingsStore(dsClient, gcsClient, "", ""),
-		GCS:            clients.NewGCSClient(gcsClient, vulnBucket),
+		SourceRepo:          osvdatastore.NewSourceRepositoryStore(dsClient),
+		JobData:             osvdatastore.NewJobDataStore(dsClient),
+		ImportFindings:      osvdatastore.NewImportFindingsStore(dsClient, gcsClient, "", ""),
+		VulnBucket:          clients.NewGCSClient(gcsClient, vulnBucket),
+		CVEConversionBucket: cveConversionStore,
 	})
 
 	clusterLocation := getClusterLocation(ctx)

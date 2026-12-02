@@ -130,3 +130,9 @@ variable "backup_service_account_email" {
   default     = ""
 }
 
+variable "trim_isolated_worker_roles" {
+  type        = bool
+  description = "Phase 2 post-verification opt-in (requires enable_workload_identity = true and GKE_METADATA enabled): removes backups bucket access from osv-worker and downgrades osv-worker to read-only objectViewer on vulnfeeds conversion buckets."
+  default     = false
+}
+

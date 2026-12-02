@@ -77,6 +77,12 @@ variable "enable_gke_metadata" {
   default     = false
 }
 
+variable "trim_isolated_worker_roles" {
+  type        = bool
+  description = "Phase 2 post-verification opt-in (requires enable_workload_identity = true and enable_gke_metadata = true): removes datastore.importExportAdmin and AffectedCommits backup bucket access from osv-worker now that backup runs as osv-backup."
+  default     = false
+}
+
 variable "migrator_deployer_service_account_emails" {
   type        = list(string)
   description = "Service account emails allowed to actAs the database migrations service account (roles/iam.serviceAccountUser) when updating/executing the osv-db-migrate Cloud Run Job."

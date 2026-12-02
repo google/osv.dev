@@ -9,10 +9,10 @@ resource "google_service_account" "worker_sa" {
 
 # Datastore roles with database-specific IAM conditions for multi-tenant isolation
 resource "google_project_iam_member" "worker_datastore_roles" {
-  for_each = toset([
+  for_each = toset(compact([
     "roles/datastore.user",
-    "roles/datastore.importExportAdmin"
-  ])
+    var.trim_isolated_worker_roles ? "" : "roles/datastore.importExportAdmin",
+  ]))
 
   project = var.project_id
   role    = each.value
@@ -22,6 +22,13 @@ resource "google_project_iam_member" "worker_datastore_roles" {
     title       = "Database Isolation"
     description = "Restricts this service account to only access the created Datastore database."
     expression  = "resource.name == '${google_firestore_database.datastore.id}'"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !var.trim_isolated_worker_roles || (var.enable_workload_identity && var.enable_gke_metadata)
+      error_message = "trim_isolated_worker_roles requires both enable_workload_identity and enable_gke_metadata to be true."
+    }
   }
 }
 
@@ -60,7 +67,13 @@ resource "google_storage_bucket_iam_member" "public_export_bucket" {
   member = "allUsers"
 }
 
+moved {
+  from = google_storage_bucket_iam_member.worker_backup_bucket
+  to   = google_storage_bucket_iam_member.worker_backup_bucket[0]
+}
+
 resource "google_storage_bucket_iam_member" "worker_backup_bucket" {
+  count  = var.trim_isolated_worker_roles ? 0 : 1
   bucket = google_storage_bucket.affected_commits_backups_bucket.name
   role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${google_service_account.worker_sa.email}"

@@ -45,9 +45,10 @@ module "osv_pipeline" {
     "cves",
   ]
 
-  cluster_location         = "us-west2-b"
-  enable_workload_identity = true
-  enable_gke_metadata      = true
+  cluster_location           = "us-west2-b"
+  enable_workload_identity   = true
+  enable_gke_metadata        = true
+  trim_isolated_worker_roles = true
 
   postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
@@ -59,6 +60,7 @@ module "osv_test" {
   project_id                       = "oss-vdb-test"
   worker_service_account_email     = module.osv_pipeline.worker_service_account_email
   enable_workload_identity         = true
+  trim_isolated_worker_roles       = true
   workload_identity_pool           = module.osv_pipeline.workload_identity_pool
   backup_service_account_email     = module.osv_pipeline.backup_service_account_email
   deployment_service_account_email = var.deployment_service_account_email

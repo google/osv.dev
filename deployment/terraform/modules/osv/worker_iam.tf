@@ -3,15 +3,37 @@
 resource "google_storage_bucket_iam_member" "worker_cve_osv_conversion" {
   count  = var.worker_service_account_email != "" ? 1 : 0
   bucket = google_storage_bucket.cve_osv_conversion.name
-  role   = "roles/storage.objectAdmin"
+  # Once vulnfeeds CronJobs run on osv-vulnfeeds via GKE_METADATA, osv-worker only
+  # needs read access (for importer/worker/recoverer reading converted feeds).
+  role   = var.trim_isolated_worker_roles ? "roles/storage.objectViewer" : "roles/storage.objectAdmin"
   member = "serviceAccount:${var.worker_service_account_email}"
+
+  lifecycle {
+    create_before_destroy = true
+
+    precondition {
+      condition     = !var.trim_isolated_worker_roles || var.enable_workload_identity
+      error_message = "trim_isolated_worker_roles requires enable_workload_identity = true."
+    }
+  }
 }
 
 resource "google_storage_bucket_iam_member" "worker_debian_osv_conversion" {
   count  = var.worker_service_account_email != "" ? 1 : 0
   bucket = google_storage_bucket.debian_osv_conversion_bucket.name
-  role   = "roles/storage.objectAdmin"
+  # Once vulnfeeds CronJobs run on osv-vulnfeeds via GKE_METADATA, osv-worker only
+  # needs read access (for importer/worker/recoverer reading converted Debian feeds).
+  role   = var.trim_isolated_worker_roles ? "roles/storage.objectViewer" : "roles/storage.objectAdmin"
   member = "serviceAccount:${var.worker_service_account_email}"
+
+  lifecycle {
+    create_before_destroy = true
+
+    precondition {
+      condition     = !var.trim_isolated_worker_roles || var.enable_workload_identity
+      error_message = "trim_isolated_worker_roles requires enable_workload_identity = true."
+    }
+  }
 }
 
 resource "google_storage_bucket_iam_member" "worker_public_import_logs" {
@@ -22,7 +44,7 @@ resource "google_storage_bucket_iam_member" "worker_public_import_logs" {
 }
 
 resource "google_storage_bucket_iam_member" "worker_backups" {
-  count  = var.worker_service_account_email != "" ? 1 : 0
+  count  = var.worker_service_account_email != "" && !var.trim_isolated_worker_roles ? 1 : 0
   bucket = google_storage_bucket.backups_bucket.name
   role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${var.worker_service_account_email}"

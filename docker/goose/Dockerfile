@@ -9,7 +9,7 @@ RUN GOBIN=$(pwd) go install \
 RUN GOBIN=$(pwd) go install \
   github.com/GoogleCloudPlatform/cloud-sql-proxy/v2@v${CLOUD_SQL_PROXY_VERSION}
 
-FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine@sha256:31e27958892650f753ecf6fab1c4aebc4f0bfdc55c6364da8902c62b852791cf
+FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine@sha256:f33bd5b0a734c5728b84172a8b6d84a669b25629a7a4d782c24c57b494870334
 
 COPY --from=GO_BUILD /build/goose /usr/bin/goose
 COPY --from=GO_BUILD /build/cloud-sql-proxy /usr/bin/cloud-sql-proxy

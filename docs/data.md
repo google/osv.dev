@@ -77,11 +77,11 @@ The following ecosystems have vulnerabilities encoded in this format:
     ([MIT](https://github.com/curl/curl-www/blob/master/LICENSE))
 -   [Docker Hardened Images](https://github.com/docker-hardened-images/advisories)
     ([Apache 2.0](https://github.com/docker-hardened-images/advisories/blob/main/LICENSE))
--   [Echo](https://advisory.echohq.com/osv/all.json)
+-   Echo
     (CC-BY 4.0)
 -   [Julia Security Advisories](https://github.com/JuliaLang/SecurityAdvisories.jl)
     ([CC-BY 4.0](https://github.com/JuliaLang/SecurityAdvisories.jl/blob/main/LICENSE.md))
--   [MinimOS](https://packages.mini.dev/advisories/osv/all.json)
+-   MinimOS
     (CC-BY 4.0)
 -   [openEuler](https://www.openeuler.org/en/security/security-bulletins/)
     ([CC-BY 4.0](https://repo.openeuler.org/security/data/osv/License.txt))
@@ -99,16 +99,14 @@ The following ecosystems have vulnerabilities encoded in this format:
 Additionally, the OSV.dev team maintains a conversion pipeline for:
 
 -   [Debian Security Advisories](https://storage.googleapis.com/debian-osv/index.html)
-    ([CC-BY 4.0](https://github.com/google/osv.dev/blob/master/vulnfeeds/README.md#data-license)),
+    ([CC-BY 4.0](https://github.com/google/osv.dev/blob/master/vulnfeeds/DATA_LICENSE.md)),
     using the conversion tools
     [here](https://github.com/google/osv.dev/tree/master/vulnfeeds/cmd/converters/debian).
 -   [Alpine SecDB](https://storage.googleapis.com/cve-osv-conversion/index.html?prefix=osv-output/)
     ([CC-BY-SA 4.0](https://secdb.alpinelinux.org/license.txt)),
     using the conversion tools
     [here](https://github.com/google/osv.dev/tree/master/vulnfeeds/cmd/converters/alpine),
--   [NVD CVEs for open source software](https://storage.googleapis.com/cve-osv-conversion/index.html?prefix=osv-output/)
-    ([CC-BY 4.0](https://github.com/google/osv.dev/blob/master/vulnfeeds/README.md#data-license)),
-    using the conversion tools [here](https://github.com/google/osv.dev/tree/master/vulnfeeds/cmd/converters/cve/nvd-cve-osv)
+-   [NVD and CVEListV5 CVEs for open source software](https://storage.googleapis.com/cve-osv-conversion/index.html?prefix=osv-output/) ([CC-BY 4.0](https://github.com/google/osv.dev/blob/master/vulnfeeds/DATA_LICENSE.md)) using the conversion tools [here](https://github.com/google/osv.dev/tree/master/vulnfeeds/cmd/converters/cve) and [combine-to-osv](https://github.com/google/osv.dev/tree/master/vulnfeeds/cmd/combine-to-osv)
 
 ## Covered Ecosystems
 

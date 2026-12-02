@@ -110,7 +110,8 @@ module "oss_fuzz" {
   oss_fuzz_export_bucket       = "oss-fuzz-osv-vulns"
 }
 
-# Production CI/CD deployment service account
+# Production CI/CD deployment service account (least-privilege bindings live in ci_iam.tf,
+# modules/osv_pipeline/iam.tf, modules/osv/frontend_iam.tf, and modules/oss_fuzz/iam.tf).
 resource "google_service_account" "deployment_service" {
   project      = "oss-vdb"
   account_id   = "deployment"
@@ -119,12 +120,6 @@ resource "google_service_account" "deployment_service" {
   lifecycle {
     prevent_destroy = true
   }
-}
-
-resource "google_project_iam_member" "deployment_service" {
-  project = "oss-vdb"
-  role    = "roles/editor"
-  member  = "serviceAccount:${google_service_account.deployment_service.email}"
 }
 
 # Cloud Router and NAT in us-central1 for private OSS-Fuzz workers cluster

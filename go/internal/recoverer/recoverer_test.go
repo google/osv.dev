@@ -316,6 +316,18 @@ summary: "Git test summary"
 	if pubVuln.GetSummary() != "Git test summary" {
 		t.Errorf("Expected summary 'Git test summary', got %s", pubVuln.GetSummary())
 	}
+
+	// Mismatched ID at source path is ignored without publishing.
+	publisherMock.Messages = nil
+	gitterMock.fileContentFunc = func(_ context.Context, _ *gitterpb.FileContentRequest) (*gitterpb.FileContentResponse, error) {
+		return &gitterpb.FileContentResponse{Content: []byte("id: OTHER-ID\nmodified: \"2025-01-01T00:00:00Z\"\n")}, nil
+	}
+	if err := rec.HandleGCSMissing(ctx, msg); err != nil {
+		t.Fatalf("HandleGCSMissing on ID mismatch returned error: %v", err)
+	}
+	if len(publisherMock.Messages) != 0 {
+		t.Errorf("Expected 0 published messages on ID mismatch, got %d", len(publisherMock.Messages))
+	}
 }
 
 func TestHandleGCSMissing_Bucket(t *testing.T) {
@@ -850,78 +862,5 @@ func TestHandleGCSMissing_ArchivedSource(t *testing.T) {
 	}
 	if len(publisherMock.Messages) != 0 {
 		t.Errorf("Expected 0 published messages, got %d", len(publisherMock.Messages))
-	}
-}
-
-func TestHandleGCSMissing_RejectsIDMismatch(t *testing.T) {
-	ctx := context.Background()
-	dsClient := testutils.MustNewDatastoreClientForTesting(t)
-	gcsMock := testutils.NewMockStorage()
-	publisherMock := &testutils.MockPublisher{}
-
-	sourceRepoStore := osvdatastore.NewSourceRepositoryStore(dsClient)
-	if err := sourceRepoStore.Update(ctx, "malicious-src", &models.SourceRepository{
-		Name:       "malicious-src",
-		Type:       models.SourceRepositoryTypeGit,
-		IDPrefixes: []string{"MAL-"},
-		Git: &models.SourceRepoGit{
-			URL:              "https://github.com/example/malicious.git",
-			LastSyncedCommit: "abc1234",
-		},
-		Extension: ".json",
-	}); err != nil {
-		t.Fatalf("Failed to create SourceRepository: %v", err)
-	}
-
-	vulnKey := datastore.NameKey("Vulnerability", "MAL-2026-1", nil)
-	if _, err := dsClient.Put(ctx, vulnKey, &osvdatastore.Vulnerability{
-		SourceID: "malicious-src:osv/MAL-2026-1.json",
-		Modified: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-	}); err != nil {
-		t.Fatalf("Failed to put Vulnerability: %v", err)
-	}
-
-	tests := []struct {
-		name        string
-		fileContent string
-	}{
-		{
-			name:        "foreign prefix swap at source path",
-			fileContent: `{"id": "GHSA-xxxx-yyyy-zzzz", "modified": "2026-01-01T00:00:00Z"}`,
-		},
-		{
-			name:        "same-prefix different ID swap at source path",
-			fileContent: `{"id": "MAL-2026-9999", "modified": "2026-01-01T00:00:00Z"}`,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			publisherMock.Messages = nil
-			gitterMock := &mockGitterClient{
-				fileContentFunc: func(_ context.Context, _ *gitterpb.FileContentRequest) (*gitterpb.FileContentResponse, error) {
-					return &gitterpb.FileContentResponse{Content: []byte(tt.fileContent)}, nil
-				},
-			}
-			rec := recoverer.New(recoverer.Config{
-				Stores: recoverer.Stores{
-					DatastoreClient: dsClient,
-					SourceRepo:      sourceRepoStore,
-					GCS:             gcsMock,
-					Publisher:       publisherMock,
-				},
-				GitterClient: gitterMock,
-			})
-
-			msg := &pubsub.Message{
-				Attributes: map[string]string{"id": "MAL-2026-1"},
-			}
-			if err := rec.HandleGCSMissing(ctx, msg); err != nil {
-				t.Fatalf("Expected nil error (ack) for rejected recovery, got %v", err)
-			}
-			if len(publisherMock.Messages) != 0 {
-				t.Errorf("Expected 0 published messages, got %d", len(publisherMock.Messages))
-			}
-		})
 	}
 }

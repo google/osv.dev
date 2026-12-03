@@ -73,6 +73,8 @@ document.addEventListener("DOMContentLoaded", function () {
   let ruleMode = "include";
   let selectedSince = "";
   let latestFacets = {};
+  let ruleLabelsByCode = Object.create(null);
+  let categoryLabelsByCode = Object.create(null);
 
   function splitCSV(val) {
     return val ? val.split(",").map((s) => s.trim()).filter(Boolean) : [];
@@ -177,6 +179,14 @@ document.addEventListener("DOMContentLoaded", function () {
         updateURL();
       }
       latestFacets = data.facets || {};
+      ruleLabelsByCode = Object.create(null);
+      (latestFacets.rules || []).forEach((r) => {
+        if (r.code && r.label) ruleLabelsByCode[r.code] = r.label;
+      });
+      categoryLabelsByCode = Object.create(null);
+      (latestFacets.categories || []).forEach((c) => {
+        if (c.code && c.label) categoryLabelsByCode[c.code] = c.label;
+      });
 
       if (data.timestamps_ready) {
         syncStatusEl.hidden = true;
@@ -332,6 +342,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function appendCheckboxRow(container, labelText, count, checked, className, onChange) {
     const row = document.createElement("label");
     row.className = `check-option ${className}${count === 0 ? " zero-count" : ""}`;
+    row.title = labelText;
     const left = document.createElement("span");
     left.className = "check-option-left";
     const cb = document.createElement("input");
@@ -423,11 +434,13 @@ document.addEventListener("DOMContentLoaded", function () {
     }));
     selectedCategories.forEach((c) => chips.push({
       label: `${ruleMode === "exclude" ? "Cat ≠ " : "Cat: "}${c}`,
+      title: categoryLabelsByCode[c] ? `${c} — ${categoryLabelsByCode[c]}` : c,
       exclude: ruleMode === "exclude",
       remove: () => toggleSetFilter(selectedCategories, c, false),
     }));
     selectedCodes.forEach((c) => chips.push({
       label: `${ruleMode === "exclude" ? "Rule ≠ " : "Rule: "}${c}`,
+      title: ruleLabelsByCode[c] ? `${c} (${ruleLabelsByCode[c]})` : c,
       exclude: ruleMode === "exclude",
       remove: () => toggleSetFilter(selectedCodes, c, false),
     }));
@@ -455,6 +468,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const chip = document.createElement("span");
       chip.className = `filter-chip${c.exclude ? " exclude-chip" : ""}`;
       chip.textContent = c.label;
+      if (c.title) chip.title = c.title;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.innerHTML = '<i class="material-icons">close</i>';
@@ -526,6 +540,7 @@ document.addEventListener("DOMContentLoaded", function () {
           const findingSpan = document.createElement("span");
           findingSpan.textContent = code;
           findingSpan.className = "finding-tag";
+          findingSpan.title = ruleLabelsByCode[code] ? `${code}: ${ruleLabelsByCode[code]}` : code;
           findingsContainer.appendChild(findingSpan);
         });
         cell3.appendChild(findingsContainer);
@@ -749,7 +764,11 @@ document.addEventListener("DOMContentLoaded", function () {
     details.forEach((finding) => {
       const row = tbody.insertRow();
       row.className = 'clickable-finding-row';
-      row.insertCell().textContent = finding.Code || '';
+      const codeCell = row.insertCell();
+      codeCell.textContent = finding.Code || '';
+      if (finding.Code && ruleLabelsByCode[finding.Code]) {
+        codeCell.title = ruleLabelsByCode[finding.Code];
+      }
       row.insertCell().textContent = finding.Message || '';
       
       const actionCell = row.insertCell();

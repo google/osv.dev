@@ -531,3 +531,74 @@ func TestLinterQuery_MissingFirstSeenSortsLast(t *testing.T) {
 		t.Errorf("sort=first_seen asc = %v, want [GHSA-old GHSA-new GHSA-zero]", got)
 	}
 }
+
+func TestLinterQuery_RuleLabels(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t, website.Config{
+		Stores: website.Stores{
+			Linter: &richLinterStore{
+				infos: []models.LinterSourceInfo{{Source: "ghsa", Generation: 1}},
+				payloads: map[string]string{
+					"ghsa": `{
+						"tmp/tmp/GHSA-all.json": [
+							{"Code": "SCH:001", "Message": "schema"},
+							{"Code": "REC:001", "Message": "affected"},
+							{"Code": "REC:002", "Message": "aliases"},
+							{"Code": "REC:003", "Message": "upstream"},
+							{"Code": "REC:004", "Message": "related"},
+							{"Code": "REC:005", "Message": "id"},
+							{"Code": "REC:006", "Message": "ref ids"},
+							{"Code": "REC:007", "Message": "timestamps"},
+							{"Code": "REC:008", "Message": "versions"},
+							{"Code": "RNG:001", "Message": "introduced"},
+							{"Code": "RNG:002", "Message": "distinct"},
+							{"Code": "RNG:004", "Message": "ordered"},
+							{"Code": "PKG:001", "Message": "pkg"},
+							{"Code": "PKG:002", "Message": "ver"},
+							{"Code": "PKG:003", "Message": "purl"},
+							{"Code": "COMMIT:001", "Message": "commit"},
+							{"Code": "CVE:001", "Message": "cve"},
+							{"Code": "DEL:001", "Message": "del"},
+							{"Code": "CUSTOM:999", "Message": "unknown"}
+						]
+					}`,
+				},
+			},
+		},
+	})
+
+	resp := queryLinter(t, srv, "")
+	gotLabels := make(map[string]string, len(resp.Facets.Rules))
+	for _, r := range resp.Facets.Rules {
+		gotLabels[r.Code] = r.Label
+	}
+
+	wantLabels := map[string]string{
+		"SCH:001":    "Invalid JSON / Schema",
+		"REC:001":    "Missing Affected Data",
+		"REC:002":    "Duplicate / Self-Referencing Aliases",
+		"REC:003":    "Duplicate / Conflicting Upstream",
+		"REC:004":    "Duplicate / Self-Referencing Related",
+		"REC:005":    "Invalid Record ID Characters",
+		"REC:006":    "Invalid Alias / Upstream / Related IDs",
+		"REC:007":    "Published / Withdrawn After Modified",
+		"REC:008":    "Missing Package Ranges / Versions",
+		"RNG:001":    "Missing Introduced Event",
+		"RNG:002":    "Overlapping / Invalid Range Events",
+		"RNG:004":    "Range End Before Introduced",
+		"PKG:001":    "Package Not Found in Registry",
+		"PKG:002":    "Package Versions Not Found",
+		"PKG:003":    "Invalid Package PURL",
+		"COMMIT:001": "Invalid Commit",
+		"CVE:001":    "Bad Aliased CVE",
+		"DEL:001":    "Deleted Record",
+		"CUSTOM:999": "CUSTOM:999",
+	}
+
+	for code, want := range wantLabels {
+		if got := gotLabels[code]; got != want {
+			t.Errorf("ruleLabel(%q) = %q, want %q", code, got, want)
+		}
+	}
+}

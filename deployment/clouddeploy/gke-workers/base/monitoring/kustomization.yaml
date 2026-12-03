@@ -17,3 +17,4 @@ configMapGenerator:
   - pipeline-ingestion-ops.json=dashboards/pipeline-ingestion-ops.json
   - data-quality-drift.json=dashboards/data-quality-drift.json
   - cve-feed-conversions.json=dashboards/cve-feed-conversions.json
+  - api-serving-analytics.json=dashboards/api-serving-analytics.json

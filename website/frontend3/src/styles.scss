@@ -915,6 +915,10 @@ dl.vulnerability-details,
 
   dd {
     grid-column: 2;
+
+    >a {
+      overflow-wrap: anywhere;
+    }
   }
 
   dt.summary,

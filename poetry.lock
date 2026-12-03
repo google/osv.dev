@@ -2078,4 +2078,4 @@ platformdirs = ">=3.5.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.13,<4.0"
-content-hash = "487e73da56db0d85915621993e2a2a4941035eff1940e98c603e0f3a34f2b2bd"
+content-hash = "eea498fb992c6d79a9bc95b39fe195ea600e8764a81a79ac76abcb8edb333a31"

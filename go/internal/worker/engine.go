@@ -15,6 +15,7 @@ import (
 	"github.com/google/osv.dev/go/internal/gitter"
 	"github.com/google/osv.dev/go/internal/metrics"
 	"github.com/google/osv.dev/go/internal/models"
+	"github.com/google/osv.dev/go/internal/osvutil/schema"
 	"github.com/google/osv.dev/go/internal/worker/pipeline"
 	"github.com/google/osv.dev/go/logger"
 	"github.com/google/osv.dev/go/osv/ecosystem"
@@ -70,7 +71,17 @@ func (e *Engine) handleUpdate(ctx context.Context, task Task) error {
 	}
 	if task.Vuln == nil {
 		metrics.RecordWorkerFailedTask(metrics.WorkerErrorParse, false)
-		return errors.New("vuln not provided")
+		return fmt.Errorf("%w: vuln not provided", models.ErrInvalidArgument)
+	}
+	vulnID := task.Vuln.GetId()
+	if !schema.IsValidID(vulnID) {
+		metrics.RecordWorkerFailedTask(metrics.WorkerErrorParse, false)
+		return fmt.Errorf("%w: invalid vulnerability ID %q", models.ErrInvalidArgument, vulnID)
+	}
+	if !schema.HasValidPrefix(vulnID, params.SourceRepo.IDPrefixes) {
+		metrics.RecordWorkerFailedTask(metrics.WorkerErrorParse, false)
+		return fmt.Errorf("%w: vulnerability ID %q does not match allowed prefixes %v for source %q",
+			models.ErrInvalidArgument, vulnID, params.SourceRepo.IDPrefixes, task.SourceID)
 	}
 
 	// Get the current state of the vuln to check against
@@ -137,7 +148,9 @@ func (e *Engine) handleUpdate(ctx context.Context, task Task) error {
 		Enriched:        enriched,
 		AffectedCommits: commits,
 	}); err != nil {
-		metrics.RecordWorkerFailedTask(metrics.WorkerErrorWrite, true)
+		retryable := !errors.Is(err, models.ErrSourceMismatch) && !errors.Is(err, models.ErrInvalidArgument)
+		metrics.RecordWorkerFailedTask(metrics.WorkerErrorWrite, retryable)
+
 		return err
 	}
 
@@ -210,10 +223,12 @@ func (e *Engine) handleDelete(ctx context.Context, task Task) error {
 		return err
 	}
 
-	// Safety Check: Does the record in the DB still belong to this path?
-	if ref.Path != task.PathInSource {
-		logger.WarnContext(ctx, "Skipping deletion: record moved",
+	// Safety Check: Does the record in the DB still belong to this source and path?
+	if ref.Source != task.SourceID || ref.Path != task.PathInSource {
+		logger.WarnContext(ctx, "Skipping deletion: record source or path mismatch",
 			slog.String("id", id),
+			slog.String("current_source", ref.Source),
+			slog.String("requested_source", task.SourceID),
 			slog.String("current_path", ref.Path),
 			slog.String("requested_path", task.PathInSource))
 
@@ -241,7 +256,9 @@ func (e *Engine) handleDelete(ctx context.Context, task Task) error {
 		// When deleting, we clear the commit index
 		AffectedCommits: models.AffectedCommitsResult{Skip: false, Commits: nil},
 	}); err != nil {
-		metrics.RecordWorkerFailedTask(metrics.WorkerErrorDelete, true)
+		retryable := !errors.Is(err, models.ErrSourceMismatch) && !errors.Is(err, models.ErrInvalidArgument)
+		metrics.RecordWorkerFailedTask(metrics.WorkerErrorDelete, retryable)
+
 		return err
 	}
 

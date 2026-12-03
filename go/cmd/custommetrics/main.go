@@ -83,6 +83,8 @@ func run() error {
 	var cveConversionStore clients.CloudStorage
 	if cveConversionBucket != "" {
 		cveConversionStore = clients.NewGCSClient(gcsClient, cveConversionBucket)
+	} else {
+		logger.InfoContext(ctx, "OSV_CVE_CONVERSION_BUCKET not set; CVE conversion metrics disabled")
 	}
 
 	collector := NewCollector(Stores{
@@ -100,6 +102,8 @@ func run() error {
 		slog.String("project", project),
 		slog.String("cluster_location", clusterLocation),
 		slog.String("cluster_name", clusterName),
+		slog.String("vuln_bucket", vulnBucket),
+		slog.String("cve_conversion_bucket", cveConversionBucket),
 	)
 	collectAll(ctx, collector, monitoringClient, project, clusterLocation, clusterName)
 

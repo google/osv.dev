@@ -44,6 +44,8 @@ steps:
   args: ['deploy', 'releases', 'promote', '--quiet', '--release=osv-$SHORT_SHA', '--region=us-central1', '--delivery-pipeline=gke-indexer', '--to-target=production-indexer', '--annotations=tag=$TAG_NAME']
 - name: gcr.io/cloud-builders/gcloud
   args: ['deploy', 'releases', 'promote', '--quiet', '--release=osv-$SHORT_SHA', '--region=us-central1', '--delivery-pipeline=osv-website', '--to-target=production-website', '--annotations=tag=$TAG_NAME']
+- name: gcr.io/cloud-builders/gcloud
+  args: ['deploy', 'releases', 'promote', '--quiet', '--release=osv-$SHORT_SHA', '--region=us-central1', '--delivery-pipeline=vanir-sandbox', '--to-target=production-vanir-sandbox', '--annotations=tag=$TAG_NAME']
 
 # Deploy OSS-Fuzz workers
 - name: gcr.io/cloud-builders/gcloud
@@ -84,6 +86,7 @@ steps:
       osv-api
       gke-indexer
       osv-website
+      vanir-sandbox
       oss-fuzz-workers
     )
 

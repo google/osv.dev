@@ -3187,10 +3187,6 @@
           "modified": "<RFC3339 date with the year 2026>"
         },
         {
-          "id": "DEBIAN-CVE-2026-120665",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
           "id": "DEBIAN-CVE-2026-120666",
           "modified": "<RFC3339 date with the year 2026>"
         },
@@ -3204,10 +3200,6 @@
         },
         {
           "id": "DEBIAN-CVE-2026-121482",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "DEBIAN-CVE-2026-123780",
           "modified": "<RFC3339 date with the year 2026>"
         },
         {

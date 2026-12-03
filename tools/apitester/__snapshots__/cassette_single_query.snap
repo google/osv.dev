@@ -155,7 +155,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -2464,6 +2464,95 @@
       ]
     },
     {
+      "id": "CVE-2023-46218",
+      "details": "This flaw allows a malicious HTTP server to set \"super cookies\" in curl that\nare then passed back to more origins than what is otherwise allowed or\npossible. This allows a site to set cookies that then would get sent to\ndifferent and unrelated sites and domains.\n\nIt could do this by exploiting a mixed case flaw in curl's function that\nverifies a given cookie domain against the Public Suffix List (PSL). For\nexample a cookie could be set with `domain=co.UK` when the URL used a lower\ncase hostname `curl.co.uk`, even though `co.uk` is listed as a PSL domain.",
+      "aliases": ["CURL-CVE-2023-46218"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2023-12-07T01:10:34.846Z",
+      "related": [
+        "ALSA-2024:1129",
+        "ALSA-2024:1601",
+        "SUSE-SU-2023:4650-1",
+        "SUSE-SU-2023:4653-1",
+        "SUSE-SU-2023:4659-1",
+        "SUSE-SU-2023:4713-1",
+        "openSUSE-SU-2024:13509-1"
+      ],
+      "database_specific": "<Any value>",
+      "references": [
+        {
+          "type": "WEB",
+          "url": "https://cert-portal.siemens.com/productcert/html/ssa-082556.html"
+        },
+        {
+          "type": "WEB",
+          "url": "https://cert-portal.siemens.com/productcert/html/ssa-093430.html"
+        },
+        {
+          "type": "WEB",
+          "url": "https://cert-portal.siemens.com/productcert/html/ssa-202008.html"
+        },
+        {
+          "type": "WEB",
+          "url": "https://cert-portal.siemens.com/productcert/html/ssa-331112.html"
+        },
+        {"type": "WEB", "url": "https://curl.se/docs/CVE-2023-46218.html"},
+        {"type": "WEB", "url": "https://hackerone.com/reports/2212193"},
+        {
+          "type": "WEB",
+          "url": "https://lists.debian.org/debian-lts-announce/2023/12/msg00015.html"
+        },
+        {
+          "type": "WEB",
+          "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/3ZX3VW67N4ACRAPMV2QS2LVYGD7H2MVE/"
+        },
+        {
+          "type": "WEB",
+          "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/UOGXU25FMMT2X6UUITQ7EZZYMJ42YWWD/"
+        },
+        {
+          "type": "ADVISORY",
+          "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2023/46xxx/CVE-2023-46218.json"
+        },
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-46218"
+        },
+        {
+          "type": "ADVISORY",
+          "url": "https://security.netapp.com/advisory/ntap-20240125-0007/"
+        },
+        {
+          "type": "ADVISORY",
+          "url": "https://www.debian.org/security/2023/dsa-5587"
+        }
+      ],
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl",
+              "events": [
+                {"introduced": "e2ae32ff5f3ab6f0819590f61f248f17df12987f"},
+                {"last_affected": "172e54cda18412da73fd8eb4e444e8a5b371ca59"}
+              ],
+              "database_specific": "<Any value>"
+            }
+          ],
+          "versions": 103,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N"
+        }
+      ]
+    },
+    {
       "id": "CVE-2024-0853",
       "summary": "OCSP verification bypass with TLS session reuse",
       "details": "curl inadvertently kept the SSL session ID for connections in its cache even when the verify status (*OCSP stapling*) test failed. A subsequent transfer to\nthe same hostname could then succeed if the session ID cache was still fresh, which then skipped the verify status check.",
@@ -2514,7 +2603,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -2596,11 +2685,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 36,
+          "versions": 37,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -2688,11 +2777,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 16,
+          "versions": 17,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -2782,11 +2871,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 77,
+          "versions": 79,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -2866,7 +2955,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3166,11 +3255,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 37,
+          "versions": 38,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3309,7 +3398,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3378,11 +3467,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 214,
+          "versions": 216,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3451,11 +3540,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 64,
+          "versions": 63,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3528,7 +3617,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3655,7 +3744,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3721,11 +3810,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 78,
+          "versions": 67,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3789,11 +3878,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 357,
+          "versions": 346,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3860,11 +3949,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 94,
+          "versions": 83,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3927,11 +4016,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 97,
+          "versions": 83,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -3990,11 +4079,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 211,
+          "versions": 198,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4064,11 +4153,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 346,
+          "versions": 342,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4127,11 +4216,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 147,
+          "versions": 134,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4203,11 +4292,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 221,
+          "versions": 218,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4282,11 +4371,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 403,
+          "versions": 389,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4357,7 +4446,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4427,7 +4516,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4499,7 +4588,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4573,7 +4662,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4644,7 +4733,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4714,7 +4803,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4788,7 +4877,7 @@
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4852,11 +4941,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 209,
+          "versions": 196,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4908,11 +4997,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 125,
+          "versions": 112,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -4970,11 +5059,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 207,
+          "versions": 194,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -5042,11 +5131,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 237,
+          "versions": 228,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -5116,11 +5205,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 205,
+          "versions": 198,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -5190,11 +5279,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 202,
+          "versions": 192,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -5262,11 +5351,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 345,
+          "versions": 334,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -5330,11 +5419,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 413,
+          "versions": 393,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",
@@ -5401,11 +5490,11 @@
               "database_specific": "<Any value>"
             }
           ],
-          "versions": 126,
+          "versions": 116,
           "database_specific": "<Any value>"
         }
       ],
-      "schema_version": "1.9.2",
+      "schema_version": "1.9.3",
       "severity": [
         {
           "type": "CVSS_V3",

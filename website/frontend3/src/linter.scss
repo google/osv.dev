@@ -363,6 +363,12 @@ tr:hover {
   overflow: hidden;
 }
 
+#findings-filter-panel {
+  width: max-content;
+  min-width: 100%;
+  max-width: min(440px, calc(100vw - 32px));
+}
+
 .filter-option {
   border-bottom: 1px dotted #444;
   padding: 8px 14px;

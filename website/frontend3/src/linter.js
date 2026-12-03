@@ -76,6 +76,8 @@ document.addEventListener("DOMContentLoaded", function () {
   let selectedSince = "";
   let includeSuppressed = false;
   let latestFacets = {};
+  let ruleLabelsByCode = Object.create(null);
+  let categoryLabelsByCode = Object.create(null);
 
   function splitCSV(val) {
     return val ? val.split(",").map((s) => s.trim()).filter(Boolean) : [];
@@ -184,6 +186,14 @@ document.addEventListener("DOMContentLoaded", function () {
         updateURL();
       }
       latestFacets = data.facets || {};
+      ruleLabelsByCode = Object.create(null);
+      (latestFacets.rules || []).forEach((r) => {
+        if (r.code && r.label && r.label !== r.code) ruleLabelsByCode[r.code] = r.label;
+      });
+      categoryLabelsByCode = Object.create(null);
+      (latestFacets.categories || []).forEach((c) => {
+        if (c.code && c.label && c.label !== c.code) categoryLabelsByCode[c.code] = c.label;
+      });
       if (suppressedToggleText) {
         const suppIssues = data.suppressed_issues || 0;
         suppressedToggleText.textContent = suppIssues > 0
@@ -352,6 +362,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function appendCheckboxRow(container, labelText, count, checked, className, onChange) {
     const row = document.createElement("label");
     row.className = `check-option ${className}${count === 0 ? " zero-count" : ""}`;
+    row.title = labelText;
     const left = document.createElement("span");
     left.className = "check-option-left";
     const cb = document.createElement("input");
@@ -385,7 +396,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       appendCheckboxRow(
         findingsFilterOptions,
-        `${cat.code} — ${cat.label}`,
+        cat.label && cat.label !== cat.code ? `${cat.code} — ${cat.label}` : cat.code,
         cat.count,
         selectedCategories.has(cat.code),
         "is-category",
@@ -394,7 +405,7 @@ document.addEventListener("DOMContentLoaded", function () {
       visibleRules.forEach((r) => {
         appendCheckboxRow(
           findingsFilterOptions,
-          `${r.code} (${r.label})`,
+          r.label && r.label !== r.code ? `${r.code} (${r.label})` : r.code,
           r.count,
           selectedCodes.has(r.code),
           "is-child",
@@ -443,11 +454,13 @@ document.addEventListener("DOMContentLoaded", function () {
     }));
     selectedCategories.forEach((c) => chips.push({
       label: `${ruleMode === "exclude" ? "Cat ≠ " : "Cat: "}${c}`,
+      title: categoryLabelsByCode[c] ? `${c} — ${categoryLabelsByCode[c]}` : c,
       exclude: ruleMode === "exclude",
       remove: () => toggleSetFilter(selectedCategories, c, false),
     }));
     selectedCodes.forEach((c) => chips.push({
       label: `${ruleMode === "exclude" ? "Rule ≠ " : "Rule: "}${c}`,
+      title: ruleLabelsByCode[c] ? `${c} (${ruleLabelsByCode[c]})` : c,
       exclude: ruleMode === "exclude",
       remove: () => toggleSetFilter(selectedCodes, c, false),
     }));
@@ -485,6 +498,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const chip = document.createElement("span");
       chip.className = `filter-chip${c.exclude ? " exclude-chip" : ""}`;
       chip.textContent = c.label;
+      if (c.title) chip.title = c.title;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.innerHTML = '<i class="material-icons">close</i>';
@@ -567,8 +581,11 @@ document.addEventListener("DOMContentLoaded", function () {
           findingSpan.className = isCodeSuppressed
             ? "finding-tag finding-tag-suppressed"
             : "finding-tag";
+          const labelTitle = ruleLabelsByCode[code] ? `${code}: ${ruleLabelsByCode[code]}` : code;
           if (isCodeSuppressed && matchingDetails[0].SuppressedReason) {
-            findingSpan.title = `Suppressed: ${matchingDetails[0].SuppressedReason}`;
+            findingSpan.title = `${labelTitle} — Suppressed: ${matchingDetails[0].SuppressedReason}`;
+          } else {
+            findingSpan.title = labelTitle;
           }
           findingsContainer.appendChild(findingSpan);
         });
@@ -801,6 +818,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
       const codeCell = row.insertCell();
       codeCell.appendChild(document.createTextNode(finding.Code || ''));
+      if (finding.Code && ruleLabelsByCode[finding.Code]) {
+        codeCell.title = ruleLabelsByCode[finding.Code];
+      }
       if (finding.Suppressed) {
         const badge = document.createElement('span');
         badge.className = 'suppressed-badge';

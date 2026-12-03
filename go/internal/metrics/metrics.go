@@ -191,6 +191,24 @@ var (
 			Help: "Total capacity in bytes of Gitter's persistent SSD cache disk.",
 		},
 	)
+
+	// GitterReposCached tracks the number of Git repositories cached on Gitter's persistent SSD disk.
+	GitterReposCached = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Name: "osv_gitter_repos_cached",
+			Help: "Number of Git repositories cached on Gitter's persistent SSD disk.",
+		},
+	)
+
+	// GitterCommitRangeSizeCommits tracks the distribution of commit counts returned per range request.
+	GitterCommitRangeSizeCommits = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name:    "osv_gitter_commit_range_size_commits",
+			Help:    "Distribution of the number of commits evaluated or returned per Gitter range request.",
+			Buckets: []float64{0, 1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 50000},
+		},
+		[]string{"operation"},
+	)
 )
 
 // TaskStatus represents the outcome of processing a worker task.
@@ -345,4 +363,15 @@ func RecordGitterDataError(errType GitterErrorType) {
 // RecordGitterOperation records the duration and HTTP status class of a Gitter endpoint call.
 func RecordGitterOperation(operation string, status string, duration time.Duration) {
 	GitterOperationDurationSeconds.WithLabelValues(operation, status).Observe(duration.Seconds())
+}
+
+// RecordGitterCommitRangeSize records the number of commits returned by a Gitter range operation.
+func RecordGitterCommitRangeSize(operation string, commits int) {
+	if operation == "" {
+		operation = "unknown"
+	}
+	if commits < 0 {
+		commits = 0
+	}
+	GitterCommitRangeSizeCommits.WithLabelValues(operation).Observe(float64(commits))
 }

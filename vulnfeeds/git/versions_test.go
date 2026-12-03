@@ -141,6 +141,24 @@ func TestNormalizeVersion(t *testing.T) {
 			expectedOk:                false,
 		},
 		{
+			description:               "Only a pre-release label",
+			inputVersion:              "rc1",
+			expectedNormalizedVersion: "",
+			expectedOk:                false,
+		},
+		{
+			description:               "Only pre-release labels",
+			inputVersion:              "alpha-beta",
+			expectedNormalizedVersion: "",
+			expectedOk:                false,
+		},
+		{
+			description:               "Several leading words that match a label",
+			inputVersion:              "source-archive-1.0",
+			expectedNormalizedVersion: "1-0",
+			expectedOk:                true,
+		},
+		{
 			description:               "Valid supported version #1",
 			inputVersion:              "1.0",
 			expectedNormalizedVersion: "1-0",
@@ -226,8 +244,72 @@ func TestNormalizeVersion(t *testing.T) {
 			if err != nil && tc.expectedOk {
 				t.Errorf("test %q: Normalize(%q) unexpectedly errored: %#v", tc.description, tc.inputVersion, err)
 			}
+			if err == nil && !tc.expectedOk {
+				t.Errorf("test %q: Normalize(%q) unexpectedly succeeded with %q", tc.description, tc.inputVersion, got)
+			}
 			if !reflect.DeepEqual(got, tc.expectedNormalizedVersion) {
 				t.Errorf("test %q: normalized version for %q was incorrect, got: %q, expected %q", tc.description, tc.inputVersion, got, tc.expectedNormalizedVersion)
+			}
+		})
+	}
+}
+
+func TestVersionToCommit(t *testing.T) {
+	tests := []struct {
+		description    string
+		inputVersion   string
+		normalizedTags map[string]NormalizedTag
+		expectedCommit string
+		expectedOk     bool
+	}{
+		{
+			description:    "Exact match",
+			inputVersion:   "1.2.0",
+			normalizedTags: map[string]NormalizedTag{"1-2-0": {OriginalTag: "v1.2.0", Commit: "c120"}},
+			expectedCommit: "c120",
+			expectedOk:     true,
+		},
+		{
+			description:    "Fuzzy match adds a trailing component",
+			inputVersion:   "2.1",
+			normalizedTags: map[string]NormalizedTag{"2-1-0": {OriginalTag: "v2.1.0", Commit: "c210"}},
+			expectedCommit: "c210",
+			expectedOk:     true,
+		},
+		{
+			description:    "Fuzzy match does not cross a component boundary",
+			inputVersion:   "1.2",
+			normalizedTags: map[string]NormalizedTag{"1-20-0": {OriginalTag: "v1.20.0", Commit: "c1200"}},
+			expectedCommit: "",
+			expectedOk:     false,
+		},
+		{
+			description:    "Fuzzy match does not extend a pre-release label",
+			inputVersion:   "1.8.0-rc",
+			normalizedTags: map[string]NormalizedTag{"1-8-0-rc1": {OriginalTag: "v1.8.0-rc1", Commit: "c180rc1", MatchesVersionText: true}},
+			expectedCommit: "",
+			expectedOk:     false,
+		},
+		{
+			description:    "Pre-release label alone does not match a lone release tag",
+			inputVersion:   "rc1",
+			normalizedTags: map[string]NormalizedTag{"3-4-5": {OriginalTag: "v3.4.5", Commit: "c345"}},
+			expectedCommit: "",
+			expectedOk:     false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.description, func(t *testing.T) {
+			t.Parallel()
+			got, err := VersionToCommit(tc.inputVersion, tc.normalizedTags)
+			if err != nil && tc.expectedOk {
+				t.Errorf("VersionToCommit(%q) unexpectedly errored: %v", tc.inputVersion, err)
+			}
+			if err == nil && !tc.expectedOk {
+				t.Errorf("VersionToCommit(%q) = %q, want an error", tc.inputVersion, got)
+			}
+			if got != tc.expectedCommit {
+				t.Errorf("VersionToCommit(%q) = %q, want %q", tc.inputVersion, got, tc.expectedCommit)
 			}
 		})
 	}

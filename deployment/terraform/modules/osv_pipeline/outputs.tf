@@ -68,6 +68,11 @@ output "affected_commits_backups_bucket_name" {
   description = "The name of the AffectedCommits backups bucket"
 }
 
+output "migrator_service_account_email" {
+  value       = google_service_account.migrator_sa.email
+  description = "The email of the database migrations (osv-db-migrate) service account"
+}
+
 output "postgres_instance_name" {
   value       = google_sql_database_instance.postgres.name
   description = "The name of the primary Cloud SQL PostgreSQL instance"
@@ -75,6 +80,7 @@ output "postgres_instance_name" {
     google_sql_database.osv,
     google_sql_user.worker,
     google_sql_user.deployment,
+    google_sql_user.migrator,
   ]
 }
 
@@ -96,5 +102,16 @@ output "postgres_connection_name" {
 output "datastore_database_id" {
   value       = google_firestore_database.datastore.id
   description = "The ID of the Datastore database"
+}
+
+output "workload_identity_pool" {
+  value       = local.workload_identity_pool
+  description = "The GKE Workload Identity pool (empty when enable_workload_identity is false)"
+  depends_on  = [google_container_cluster.workers]
+}
+
+output "backup_service_account_email" {
+  value       = var.enable_workload_identity ? google_service_account.backup_sa[0].email : ""
+  description = "The email of the GKE backup Workload Identity service account (empty when disabled)"
 }
 

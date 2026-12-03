@@ -39,7 +39,7 @@ from . import semver_index
 from . import sources
 from . import vulnerability_pb2
 
-SCHEMA_VERSION = '1.9.2'
+SCHEMA_VERSION = '1.9.3'
 
 _MAX_GIT_VERSIONS_TO_INDEX = 5000
 
@@ -1523,6 +1523,8 @@ class SourceRepository(ndb.Model):
   db_prefix: list[str] = ndb.StringProperty(repeated=True)
   # Apply strict validation (JSON Schema + linter checks) to this source.
   strict_validation: bool = ndb.BooleanProperty(default=False)
+  # Whether this source is archived and should no longer be polled or imported.
+  archived: bool = ndb.BooleanProperty(default=False)
   # The name of the work pool to use for this source.
   work_pool: str = ndb.StringProperty()
 

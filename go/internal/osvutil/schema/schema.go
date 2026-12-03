@@ -7,7 +7,9 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ossf/osv-schema/bindings/go/osvconstants"
 	"github.com/xeipuuv/gojsonschema"
@@ -47,6 +49,37 @@ func IsKnownEcosystem(ecosystem string) bool {
 	_, ok := validEcosystems[osvconstants.Ecosystem(base)]
 
 	return ok
+}
+
+// MaxIDLength caps the length of a vulnerability ID so derived Datastore keys
+// (e.g. "<id>-<page>" on AffectedCommits) stay well within Datastore's 1500-byte key limit.
+const MaxIDLength = 256
+
+var validIDRegex = regexp.MustCompile(`^[a-zA-Z0-9:_.-]+$`)
+
+// IsValidID reports whether id uses only characters permitted by the OSV schema
+// (^[a-zA-Z0-9:_.-]+$), does not exceed MaxIDLength, and is not "." or "..".
+func IsValidID(id string) bool {
+	if id == "" || id == "." || id == ".." || len(id) > MaxIDLength {
+		return false
+	}
+
+	return validIDRegex.MatchString(id)
+}
+
+// HasValidPrefix reports whether name starts with any of the configured ID prefixes
+// (or returns true when no prefixes are configured).
+func HasValidPrefix(name string, idPrefixes []string) bool {
+	if len(idPrefixes) == 0 {
+		return true
+	}
+	for _, prefix := range idPrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Validate checks the given data against the OSV JSON schema.
@@ -111,4 +144,18 @@ func ReplaceJSONNullEscapes(data []byte) []byte {
 		}
 		off = pos + 6
 	}
+}
+
+// SanitizeJSON replaces invalid UTF-8 sequences, raw NUL (0x00) bytes, and
+// unescaped JSON \u0000 escape sequences with U+FFFD so the JSON is valid for
+// both protojson and PostgreSQL TEXT/JSONB columns.
+func SanitizeJSON(data []byte) []byte {
+	if !utf8.Valid(data) {
+		data = bytes.ToValidUTF8(data, []byte("\uFFFD"))
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		data = bytes.ReplaceAll(data, []byte{0}, []byte("\uFFFD"))
+	}
+
+	return ReplaceJSONNullEscapes(data)
 }

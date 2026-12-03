@@ -181,11 +181,11 @@ document.addEventListener("DOMContentLoaded", function () {
       latestFacets = data.facets || {};
       ruleLabelsByCode = Object.create(null);
       (latestFacets.rules || []).forEach((r) => {
-        if (r.code && r.label) ruleLabelsByCode[r.code] = r.label;
+        if (r.code && r.label && r.label !== r.code) ruleLabelsByCode[r.code] = r.label;
       });
       categoryLabelsByCode = Object.create(null);
       (latestFacets.categories || []).forEach((c) => {
-        if (c.code && c.label) categoryLabelsByCode[c.code] = c.label;
+        if (c.code && c.label && c.label !== c.code) categoryLabelsByCode[c.code] = c.label;
       });
 
       if (data.timestamps_ready) {
@@ -376,7 +376,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       appendCheckboxRow(
         findingsFilterOptions,
-        `${cat.code} — ${cat.label}`,
+        cat.label && cat.label !== cat.code ? `${cat.code} — ${cat.label}` : cat.code,
         cat.count,
         selectedCategories.has(cat.code),
         "is-category",
@@ -385,7 +385,7 @@ document.addEventListener("DOMContentLoaded", function () {
       visibleRules.forEach((r) => {
         appendCheckboxRow(
           findingsFilterOptions,
-          `${r.code} (${r.label})`,
+          r.label && r.label !== r.code ? `${r.code} (${r.label})` : r.code,
           r.count,
           selectedCodes.has(r.code),
           "is-child",

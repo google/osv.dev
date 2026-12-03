@@ -7,8 +7,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/osv.dev/vulnfeeds/conversion"
@@ -226,11 +228,35 @@ func ConvertAndExportCVEToOSV(cve models.CVE5, vulnSink io.Writer, metricsSink i
 	return metrics, nil
 }
 
+// isIgnoredURL reports whether a URL should be excluded from extracted CVE references.
+// This filters out generic landing pages such as wordpress.org/plugins that commonly
+// appear in CVE affected.collectionURL fields without pointing to a specific plugin.
+func isIgnoredURL(rawURL string) bool {
+	trimmed := strings.TrimSpace(rawURL)
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return false
+	}
+	if u.Scheme == "" {
+		u, err = url.Parse("https://" + trimmed)
+		if err != nil {
+			return false
+		}
+	}
+
+	host := strings.ToLower(u.Hostname())
+	if host != "wordpress.org" && host != "www.wordpress.org" {
+		return false
+	}
+
+	return strings.TrimRight(strings.ToLower(u.Path), "/") == "/plugins"
+}
+
 // identifyPossibleURLs extracts all URLs from a CVE object.
 // It searches for URLs in the CNA and ADP reference sections, as well as in
 // the 'collectionUrl' and 'repo' fields of the 'affected' entries.
 func identifyPossibleURLs(cve models.CVE5) []models.Reference {
-	refs := cve.Containers.CNA.References
+	refs := slices.Clone(cve.Containers.CNA.References)
 
 	for _, adp := range cve.Containers.ADP {
 		if adp.References != nil {
@@ -247,16 +273,16 @@ func identifyPossibleURLs(cve models.CVE5) []models.Reference {
 		}
 	}
 
-	// Filter out empty URLs from CNA references if any
+	// Filter out empty or generic/unhelpful URLs (e.g. wordpress.org/plugins).
 	filteredRefs := make([]models.Reference, 0, len(refs))
 	for _, ref := range refs {
-		if ref.URL != "" {
-			filteredRefs = append(filteredRefs, ref)
+		if ref.URL == "" || isIgnoredURL(ref.URL) {
+			continue
 		}
+		filteredRefs = append(filteredRefs, ref)
 	}
-	refs = filteredRefs
 
-	return refs
+	return filteredRefs
 }
 
 func buildDBSpecific(cve models.CVE5, metrics *models.ConversionMetrics, sourceLink string) map[string]any {

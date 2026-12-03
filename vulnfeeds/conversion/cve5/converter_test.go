@@ -143,6 +143,24 @@ func TestIdentifyPossibleURLs(t *testing.T) {
 				{URL: "http://a.com"},
 			},
 		},
+		{
+			name: "filters generic wordpress.org/plugins URL",
+			cve: models.CVE5{
+				Containers: struct {
+					CNA models.CNA   `json:"cna"`
+					ADP []models.CNA `json:"adp,omitempty"`
+				}{
+					CNA: models.CNA{
+						Affected: []models.Affected{{CollectionURL: "https://wordpress.org/plugins"}},
+						References: []models.Reference{
+							{URL: "https://wordpress.org/plugins/"},
+							{URL: "https://wordpress.org/plugins/my-plugin/"},
+						},
+					},
+				},
+			},
+			expectedRefs: []models.Reference{{URL: "https://wordpress.org/plugins/my-plugin/"}},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -153,6 +171,29 @@ func TestIdentifyPossibleURLs(t *testing.T) {
 				t.Errorf("identifyPossibleURLs() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestIsIgnoredURL(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		url  string
+		want bool
+	}{
+		{"https://wordpress.org/plugins", true},
+		{"https://wordpress.org/plugins/", true},
+		{"http://wordpress.org/plugins", true},
+		{"https://www.wordpress.org/plugins/", true},
+		{"https://WordPress.org/Plugins/", true},
+		{"wordpress.org/plugins", true},
+		{"https://wordpress.org/plugins/my-plugin/", false},
+		{"https://plugins.trac.wordpress.org/changeset/12345", false},
+	}
+
+	for _, tt := range tests {
+		if got := isIgnoredURL(tt.url); got != tt.want {
+			t.Errorf("isIgnoredURL(%q) = %v, want %v", tt.url, got, tt.want)
+		}
 	}
 }
 

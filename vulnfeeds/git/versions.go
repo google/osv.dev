@@ -47,7 +47,9 @@ func findFuzzyCommit(normalizedVersion string, normalizedTags map[string]Normali
 
 	for k, v := range normalizedTags {
 		// "1-8-0-RC0" (normalized from "1.8.0-RC0") shouldn't be considered a fuzzy match for "1-8-0" (normalized from "1.8.0")
-		if v.MatchesVersionText == normalizedVersionMatchesText && strings.HasPrefix(k, normalizedVersion) {
+		// Only extend the version by whole components: "1-2" may match "1-2-0", but not "1-20-0".
+		rest, isPrefix := strings.CutPrefix(k, normalizedVersion)
+		if v.MatchesVersionText == normalizedVersionMatchesText && isPrefix && (rest == "" || rest[0] == '-') {
 			candidateTags = append(candidateTags, k)
 		}
 	}
@@ -128,10 +130,15 @@ func NormalizeVersion(version string) (normalizedVersion string, e error) {
 	if components == nil {
 		return "", fmt.Errorf("%q is not a supported version", version)
 	}
-	// If the very first component happens to accidentally match the strings we support, remove it.
-	// This is necessary because of the lack of negative lookbehind assertion support in RE2.
-	if validVersionText.MatchString(components[0]) {
+	// Leading components that happen to match the strings we support (e.g. "rc" in "source") are not
+	// part of the version, so remove them. This is necessary because of the lack of negative lookbehind
+	// assertion support in RE2.
+	for len(components) > 0 && validVersionText.MatchString(components[0]) {
 		components = slices.Delete(components, 0, 1)
+	}
+	// A version made only of pre-release labels (e.g. "rc1") has nothing left to compare.
+	if len(components) == 0 {
+		return "", fmt.Errorf("%q has no version number", version)
 	}
 	normalizedVersion = strings.Join(components, "-")
 

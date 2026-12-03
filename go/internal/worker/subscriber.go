@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"cloud.google.com/go/pubsub/v2"
 	"github.com/google/osv.dev/go/internal/metrics"
+	"github.com/google/osv.dev/go/internal/models"
 	"github.com/google/osv.dev/go/logger"
 	"github.com/klauspost/compress/zstd"
 	"github.com/ossf/osv-schema/bindings/go/osvschema"
@@ -123,7 +125,11 @@ func (s *Subscriber) handleMessage(ctx context.Context, m *pubsub.Message) {
 	if err := s.Engine.RunTask(taskCtx, task); err != nil {
 		metrics.RecordWorkerTask(metrics.TaskStatusError, action, workPool)
 		logger.ErrorContext(taskCtx, "Failed to process task", append(logInfo, slog.Any("error", err))...)
-		m.Nack()
+		if isNonRetryableTaskError(err) {
+			m.Ack()
+		} else {
+			m.Nack()
+		}
 	} else {
 		metrics.RecordWorkerTask(metrics.TaskStatusSuccess, action, workPool)
 		if deleted {
@@ -134,6 +140,10 @@ func (s *Subscriber) handleMessage(ctx context.Context, m *pubsub.Message) {
 		logTaskLatency(taskCtx, task, workPool)
 		m.Ack()
 	}
+}
+
+func isNonRetryableTaskError(err error) bool {
+	return errors.Is(err, models.ErrInvalidArgument) || errors.Is(err, models.ErrSourceMismatch)
 }
 
 func (s *Subscriber) parseVuln(m *pubsub.Message) (*osvschema.Vulnerability, []byte, error) {

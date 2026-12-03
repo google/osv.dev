@@ -25,7 +25,7 @@
 # 
 # Select which service to build using the --target flag (e.g. importer, worker, exporter, exporter-deleter,
 # relations, recordchecker, generatesitemap, custommetrics, gitter, first_package_finder,
-# api, recoverer, vanir-signatures, ubuntubinarymapper, staging-api-test, website, osv-linter).
+# api, recoverer, vanir-signatures, vanir-sandbox, ubuntubinarymapper, staging-api-test, website, osv-linter).
 # ====================================================================================
 
 # ========================================================
@@ -255,6 +255,25 @@ RUN chmod 755 /usr/local/bin/generate_signatures.py
 ENTRYPOINT ["/usr/local/bin/vanir_signatures"]
 
 # ========================================================
+# Target: Vanir Sandbox
+# ========================================================
+FROM builder AS vanir-sandbox-build
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -o /app/vanir_sandbox ./cmd/vanir_sandbox/
+
+FROM python:3.13-slim@sha256:8d9d0b8bcf6506481eae4907c18f5e3e7902e629f5f6d684f9e7c32e85e3ddf0 AS vanir-sandbox
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates tini && \
+    rm -rf /var/lib/apt/lists/* && \
+    find / -xdev -perm /6000 -exec chmod a-s {} +
+COPY --from=vanir-python-deps /app/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
+COPY --from=vanir-sandbox-build /app/vanir_sandbox /usr/local/bin/vanir_sandbox
+COPY cmd/vanir_signatures/generate_signatures.py /usr/local/bin/generate_signatures.py
+RUN chmod 755 /usr/local/bin/vanir_sandbox /usr/local/bin/generate_signatures.py
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/vanir_sandbox"]
+
+# ========================================================
 # Target: Ubuntu Binary Mapper
 # ========================================================
 FROM builder AS ubuntubinarymapper-build
@@ -274,7 +293,7 @@ ENV GOMAXPROCS=8
 RUN apk add --no-cache "git>=2.54.1"
 WORKDIR /src
 # Using osv-schema v1.9.0
-RUN git clone https://github.com/ossf/osv-schema.git osv-schema && cd osv-schema && git checkout 091feabc002e5c0a038639a765cded0448eeb202
+RUN git clone https://github.com/ossf/osv-schema.git osv-schema && cd osv-schema && git checkout e511d3e8f5169fad151dee03ff1c5000c1ec51fe
 WORKDIR /src/osv-schema/tools/osv-linter
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \

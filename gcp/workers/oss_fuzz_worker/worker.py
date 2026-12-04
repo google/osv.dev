@@ -508,6 +508,18 @@ class TaskRunner:
     """Process updates on a vulnerability."""
     _state.bug_id = vulnerability.id
     logging.info('Processing update for vulnerability %s', vulnerability.id)
+    if source_repo.name == 'oss-fuzz':
+      if (vulnerability.id
+          != os.path.splitext(os.path.basename(relative_path))[0]):
+        logging.warning('ID %s does not match path %s, skipping.',
+                        vulnerability.id, relative_path)
+        return
+      bug = osv.Bug.get_by_id(vulnerability.id)
+      if not bug or not bug.public:
+        logging.warning('%s not found or not public for OSS-Fuzz source.',
+                        vulnerability.id)
+        return
+
     vulnerability = maybe_normalize_package_names(vulnerability)
     if source_repo.name == 'ghsa' and not fix_invalid_ghsa(vulnerability):
       logging.warning('%s has an encoding error, skipping.', vulnerability.id)
@@ -533,10 +545,6 @@ class TaskRunner:
     has_changed = False
     if is_new_bug:
       has_changed = True
-      if source_repo.name == 'oss-fuzz':
-        logging.warning('%s not found for OSS-Fuzz source.', vulnerability.id)
-        return
-
       bug = osv.Bug(
           db_id=vulnerability.id,
           timestamp=osv.utcnow(),

@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/google/go-cmp v0.7.0
-	github.com/ossf/osv-schema/bindings/go v0.0.0-20261119032439-091feabc002e
+	github.com/ossf/osv-schema/bindings/go v0.0.0-20261202001121-e511d3e8f516
 	golang.org/x/sync v0.25.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20260817212433-ac3dfec99bb1
 	google.golang.org/grpc v1.85.0

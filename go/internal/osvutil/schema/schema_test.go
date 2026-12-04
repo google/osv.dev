@@ -15,6 +15,7 @@
 package schema
 
 import (
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/util/yaml"
@@ -92,4 +93,95 @@ func TestReplaceJSONNullEscapes(t *testing.T) {
 			t.Errorf("got %s, want %s", got, want)
 		}
 	})
+}
+
+func TestSanitizeJSON(t *testing.T) {
+	tests := []struct {
+		name string
+		in   []byte
+		want string
+	}{
+		{
+			name: "valid UTF-8 returns input without allocation",
+			in:   []byte(`{"summary": "clean text — utf8"}`),
+			want: `{"summary": "clean text — utf8"}`,
+		},
+		{
+			name: "invalid UTF-8 replaced",
+			in:   []byte("{\"summary\": \"bad\xffbyte\"}"),
+			want: "{\"summary\": \"bad\uFFFDbyte\"}",
+		},
+		{
+			name: "raw NUL byte replaced",
+			in:   []byte("{\"summary\": \"raw\x00nul\"}"),
+			want: "{\"summary\": \"raw\uFFFDnul\"}",
+		},
+		{
+			name: "unescaped JSON null escape replaced and escaped preserved",
+			in:   []byte(`{"summary": "\u0000 and \\u0000"}`),
+			want: `{"summary": "\ufffd and \\u0000"}`,
+		},
+		{
+			name: "combined invalid UTF-8, raw NUL, and JSON null escape",
+			in:   []byte("{\"summary\": \"\xff\x00\\u0000\\\\u0000\"}"),
+			want: "{\"summary\": \"\uFFFD\uFFFD\\ufffd\\\\u0000\"}",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			orig := append([]byte(nil), tt.in...)
+			snap := string(orig)
+			got := SanitizeJSON(orig)
+			if string(got) != tt.want {
+				t.Errorf("SanitizeJSON(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+			if string(orig) != snap {
+				t.Errorf("SanitizeJSON mutated caller slice: got %q, want %q", orig, snap)
+			}
+			if string(tt.in) == tt.want && len(orig) > 0 && &got[0] != &orig[0] {
+				t.Errorf("SanitizeJSON allocated a new slice when input was already clean")
+			}
+		})
+	}
+}
+
+func TestIsValidID(t *testing.T) {
+	tests := []struct {
+		name string
+		id   string
+		want bool
+	}{
+		{name: "standard OSV ID", id: "OSV-2026-1234", want: true},
+		{name: "ID with colon underscore dot", id: "openSUSE-SU-2024:0123-1_a.b", want: true},
+		{name: "max length ID", id: "OSV-" + strings.Repeat("a", MaxIDLength-4), want: true},
+		{name: "exceeds max length", id: "OSV-" + strings.Repeat("a", MaxIDLength-3), want: false},
+		{name: "empty ID", id: "", want: false},
+		{name: "single dot", id: ".", want: false},
+		{name: "double dot", id: "..", want: false},
+		{name: "forward slash traversal", id: "OSV-../../etc/passwd", want: false},
+		{name: "backslash traversal", id: `OSV-..\..\etc\passwd`, want: false},
+		{name: "space in ID", id: "SUSE-SU-403 Forbidden", want: false},
+		{name: "query injection", id: "PYSEC-2026-1?foo=bar", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsValidID(tt.id); got != tt.want {
+				t.Errorf("IsValidID(%q) = %v, want %v", tt.id, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHasValidPrefix(t *testing.T) {
+	if !HasValidPrefix("ANY-1", nil) {
+		t.Errorf("HasValidPrefix with empty prefixes = false, want true")
+	}
+	if !HasValidPrefix("RHSA-2026:0001", []string{"RHBA-", "RHSA-"}) {
+		t.Errorf("HasValidPrefix matching prefix = false, want true")
+	}
+	if HasValidPrefix("GHSA-xxxx-yyyy-zzzz", []string{"PYSEC-"}) {
+		t.Errorf("HasValidPrefix mismatched prefix = true, want false")
+	}
 }

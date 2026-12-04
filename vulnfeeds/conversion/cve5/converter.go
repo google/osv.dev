@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -228,35 +227,16 @@ func ConvertAndExportCVEToOSV(cve models.CVE5, vulnSink io.Writer, metricsSink i
 	return metrics, nil
 }
 
-// isIgnoredURL reports whether a URL should be excluded from extracted CVE references.
-// This filters out generic landing pages such as wordpress.org/plugins that commonly
-// appear in CVE affected.collectionURL fields without pointing to a specific plugin.
-func isIgnoredURL(rawURL string) bool {
-	trimmed := strings.TrimSpace(rawURL)
-	u, err := url.Parse(trimmed)
-	if err != nil {
-		return false
-	}
-	if u.Scheme == "" {
-		u, err = url.Parse("https://" + trimmed)
-		if err != nil {
-			return false
-		}
-	}
-
-	host := strings.ToLower(u.Hostname())
-	if host != "wordpress.org" && host != "www.wordpress.org" {
-		return false
-	}
-
-	return strings.TrimRight(strings.ToLower(u.Path), "/") == "/plugins"
+func isIgnoredURL(u string) bool {
+	trimmed := strings.TrimRight(strings.ToLower(strings.TrimSpace(u)), "/")
+	return trimmed == "https://wordpress.org/plugins" || trimmed == "http://wordpress.org/plugins"
 }
 
 // identifyPossibleURLs extracts all URLs from a CVE object.
 // It searches for URLs in the CNA and ADP reference sections, as well as in
 // the 'collectionUrl' and 'repo' fields of the 'affected' entries.
 func identifyPossibleURLs(cve models.CVE5) []models.Reference {
-	refs := slices.Clone(cve.Containers.CNA.References)
+	refs := cve.Containers.CNA.References
 
 	for _, adp := range cve.Containers.ADP {
 		if adp.References != nil {

@@ -17,5 +17,6 @@ spec:
                 value: osv-vulnerabilities
               - name: POSTGRES_HOST
                 value: "10.25.1.3"
+              # Deterministic Cloud Run URL: https://<service>-<project-number>.<region>.run.app
               - name: VANIR_SANDBOX_URL
                 value: "https://vanir-sandbox-651737493649.us-west2.run.app"

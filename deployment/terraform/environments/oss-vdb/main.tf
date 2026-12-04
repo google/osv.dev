@@ -29,9 +29,14 @@ locals {
 module "osv_pipeline" {
   source = "../../modules/osv_pipeline"
 
-  project_id                                     = "oss-vdb"
-  deployment_service_account_email               = "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com"
+  project_id                       = "oss-vdb"
+  deployment_service_account_email = "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com"
+  migrator_deployer_service_account_emails = compact([
+    "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com",
+    var.terraform_service_account_email,
+  ])
   vulnerabilities_export_bucket                  = "osv-vulnerabilities"
+  public_export_bucket                           = true
   affected_commits_backups_bucket                = "osv-affected-commits"
   affected_commits_backups_bucket_retention_days = 3
   logs_bucket                                    = "osv-logs"
@@ -41,9 +46,10 @@ module "osv_pipeline" {
     "cves",
   ]
 
-  create_oss_fuzz_subnet = true
+  create_oss_fuzz_subnet   = true
+  enable_workload_identity = true
 
-  postgres_tier              = "db-perf-optimized-N-4"
+  postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
 }
 
@@ -52,6 +58,9 @@ module "osv" {
 
   project_id                       = "oss-vdb"
   worker_service_account_email     = module.osv_pipeline.worker_service_account_email
+  enable_workload_identity         = true
+  workload_identity_pool           = module.osv_pipeline.workload_identity_pool
+  backup_service_account_email     = module.osv_pipeline.backup_service_account_email
   deployment_service_account_email = "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com"
   frontend_deployer_service_account_emails = [
     "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com",
@@ -74,6 +83,7 @@ module "osv" {
 
   indexer_configs_bucket = "osv-indexer-configs"
   indexer_repos_bucket   = "osv-indexer-repos"
+  public_buckets         = true
 }
 
 module "osv_api" {
@@ -81,7 +91,7 @@ module "osv_api" {
 
   project_id                     = "oss-vdb"
   api_url                        = "api.osv.dev"
-  esp_version                    = "2.57.2"
+  esp_version                    = "2.57.3"
   frontend_service_account_email = module.osv.frontend_service_account_email
   service_account_email          = module.osv.frontend_service_account_email
 
@@ -119,36 +129,6 @@ resource "google_project_iam_member" "deployment_service" {
   project = "oss-vdb"
   role    = "roles/editor"
   member  = "serviceAccount:${google_service_account.deployment_service.email}"
-}
-
-# Legacy Default Compute SA bindings (to be removed once prod Cloud Run and OSS-Fuzz migrate off Default Compute SA)
-data "google_compute_default_service_account" "default" {
-  project = "oss-vdb"
-}
-
-resource "google_project_iam_member" "compute_service" {
-  project = "oss-vdb"
-  role    = "roles/editor"
-  member  = "serviceAccount:${data.google_compute_default_service_account.default.email}"
-}
-
-resource "google_project_iam_member" "compute_service_datastore" {
-  project = "oss-vdb"
-  role    = "roles/datastore.importExportAdmin"
-  member  = "serviceAccount:${data.google_compute_default_service_account.default.email}"
-}
-
-resource "google_project_iam_member" "website_secret_accessor" {
-  project = "oss-vdb"
-  role    = "roles/secretmanager.secretAccessor"
-  member  = "serviceAccount:${data.google_compute_default_service_account.default.email}"
-}
-
-resource "google_secret_manager_secret_iam_member" "legacy_compute_readonly_secret_access" {
-  project   = "oss-vdb"
-  secret_id = "osv-db-readonly-password"
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${data.google_compute_default_service_account.default.email}"
 }
 
 # Cloud Router and NAT in us-central1 for private OSS-Fuzz workers cluster
@@ -228,6 +208,11 @@ output "postgres_read_pool_private_ip" {
   value       = module.osv_api.read_pool_private_ip_address
 }
 
+output "vanir_sandbox_uri" {
+  description = "HTTPS URI of the untrusted Vanir sandbox Cloud Run service"
+  value       = module.osv.vanir_sandbox_uri
+}
+
 terraform {
   backend "gcs" {
     bucket = "oss-vdb-tf"
@@ -236,11 +221,11 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     external = {
       source  = "hashicorp/external"
@@ -255,7 +240,7 @@ terraform {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Service account used to apply Terraform changes (granted actAs on the frontend service account)."
+  description = "Service account used to apply Terraform changes (granted actAs on the frontend and migrator service accounts)."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 

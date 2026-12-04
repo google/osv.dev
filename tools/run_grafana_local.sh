@@ -18,7 +18,7 @@ if [ ! -f "$HOME/.config/gcloud/application_default_credentials.json" ]; then
 fi
 
 GCP_PROJECT=${1:-oss-vdb-test}
-MONITORING_DIR="deployment/clouddeploy/gke-workers/environments/oss-vdb-test/monitoring"
+MONITORING_DIR="deployment/clouddeploy/gke-workers/base/monitoring"
 
 # Create a temporary directory for local configuration
 TMP_DIR=$(mktemp -d)
@@ -29,6 +29,9 @@ trap "rm -rf $TMP_DIR; docker stop grafana-local gmp-frontend-local 2>/dev/null 
 # Copy ADC with read permissions for the container user (grafana runs as UID 472)
 cp "$HOME/.config/gcloud/application_default_credentials.json" "$TMP_DIR/adc.json"
 chmod 644 "$TMP_DIR/adc.json"
+
+# Stop any existing local containers from a previous run
+docker stop grafana-local gmp-frontend-local 2>/dev/null || true
 
 # Create a private Docker network
 docker network create grafana-local-net 2>/dev/null || true

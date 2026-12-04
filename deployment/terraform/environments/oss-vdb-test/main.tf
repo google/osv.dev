@@ -29,8 +29,12 @@ locals {
 module "osv_pipeline" {
   source = "../../modules/osv_pipeline"
 
-  project_id                                     = "oss-vdb-test"
-  deployment_service_account_email               = var.deployment_service_account_email
+  project_id                       = "oss-vdb-test"
+  deployment_service_account_email = var.deployment_service_account_email
+  migrator_deployer_service_account_emails = compact([
+    var.deployment_service_account_email,
+    var.terraform_service_account_email,
+  ])
   vulnerabilities_export_bucket                  = "osv-test-vulnerabilities"
   affected_commits_backups_bucket                = "osv-test-affected-commits"
   affected_commits_backups_bucket_retention_days = 2
@@ -41,9 +45,11 @@ module "osv_pipeline" {
     "cves",
   ]
 
-  cluster_location = "us-west2-b"
+  cluster_location         = "us-west2-b"
+  enable_workload_identity = true
+  enable_gke_metadata      = true
 
-  postgres_tier              = "db-perf-optimized-N-4"
+  postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
 }
 
@@ -52,6 +58,9 @@ module "osv_test" {
 
   project_id                       = "oss-vdb-test"
   worker_service_account_email     = module.osv_pipeline.worker_service_account_email
+  enable_workload_identity         = true
+  workload_identity_pool           = module.osv_pipeline.workload_identity_pool
+  backup_service_account_email     = module.osv_pipeline.backup_service_account_email
   deployment_service_account_email = var.deployment_service_account_email
   frontend_deployer_service_account_emails = compact([
     var.deployment_service_account_email,
@@ -81,7 +90,7 @@ module "osv_api" {
 
   project_id                     = "oss-vdb-test"
   api_url                        = "api.test.osv.dev"
-  esp_version                    = "2.57.2"
+  esp_version                    = "2.57.3"
   frontend_service_account_email = module.osv_test.frontend_service_account_email
   service_account_email          = module.osv_test.frontend_service_account_email
 
@@ -150,6 +159,11 @@ output "postgres_read_pool_private_ip" {
   value       = module.osv_api.read_pool_private_ip_address
 }
 
+output "vanir_sandbox_uri" {
+  description = "HTTPS URI of the untrusted Vanir sandbox Cloud Run service"
+  value       = module.osv_test.vanir_sandbox_uri
+}
+
 variable "deployment_service_account_email" {
   type        = string
   description = "CI/CD deployment service account email."
@@ -158,7 +172,7 @@ variable "deployment_service_account_email" {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Terraform runner service account email granted actAs on the frontend service account."
+  description = "Terraform runner service account email granted actAs on the frontend and migrator service accounts."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 
@@ -172,11 +186,11 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     external = {
       source  = "hashicorp/external"

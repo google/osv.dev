@@ -99,7 +99,7 @@ var (
 	linterBinary     = flag.String("linter-bin", "osv-linter", "Path to osv-linter binary")
 	suppressionsFile = flag.String("suppressions-file", "", "Optional path to custom linter suppressions YAML (defaults to embedded rules)")
 	dryRun           = flag.Bool("dry-run", true, "Dry run mode (no GCS upload or Datastore writes)")
-	parallel         = flag.Int("parallel", runtime.GOMAXPROCS(0), "Number of parallel osv-linter workers")
+	parallel         = flag.Int("parallel", max(runtime.GOMAXPROCS(0)*2, 4), "Number of parallel osv-linter workers")
 	projectFlag      = flag.String("project", "", "GCP project ID (defaults to GOOGLE_CLOUD_PROJECT or \"oss-vdb-test\")")
 	datastoreDBFlag  = flag.String("datastore-database", "", "Datastore database ID (defaults to DATASTORE_DATABASE_ID or \"\")")
 	vulnBucketFlag   = flag.String("vuln-bucket", "", "GCS bucket containing all.zip (defaults to OSV_VULNERABILITIES_BUCKET or \"osv-test-vulnerabilities\")")
@@ -290,16 +290,11 @@ func prepareData(ctx context.Context, storageClient *storage.Client, tmpDir, loc
 }
 
 func safeJoin(base, name string) (string, error) {
-	if name == "" || filepath.IsAbs(name) {
-		return "", fmt.Errorf("path %s is not a subpath of %s", name, base)
-	}
-	newFilePath := filepath.Join(base, name)
-
-	if rel, err := filepath.Rel(base, newFilePath); err != nil || !filepath.IsLocal(rel) {
+	if !filepath.IsLocal(name) {
 		return "", fmt.Errorf("path %s is not a subpath of %s", name, base)
 	}
 
-	return newFilePath, nil
+	return filepath.Join(base, name), nil
 }
 
 type zipEntry struct {
@@ -444,8 +439,9 @@ func runLinter(binaryPath, dataDir string, parallel int) (map[string][]linterFin
 	}
 
 	if decodeErr != nil {
-		if stderrMsg := strings.TrimSpace(stderr.String()); stderrMsg != "" {
-			logger.Error("Linter failed to produce valid output", slog.Any("err", decodeErr), slog.Any("waitErr", waitErr), slog.String("stderr", stderrMsg))
+		logger.Error("Linter failed to produce valid output", slog.Any("err", decodeErr), slog.Any("waitErr", waitErr), slog.String("stderr", strings.TrimSpace(stderr.String())))
+		if waitErr != nil {
+			return nil, fmt.Errorf("%w (%w)", decodeErr, waitErr)
 		}
 
 		return nil, decodeErr

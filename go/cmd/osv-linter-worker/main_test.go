@@ -9,6 +9,7 @@ import (
 	"hash/crc32"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -356,7 +357,7 @@ func TestUnzip(t *testing.T) {
 		return p
 	}
 
-	want := make(map[string]string, 16)
+	want := map[string]string{"./": "", "empty-dir/": ""}
 	for i := range 16 {
 		want[fmt.Sprintf("eco%d/VULN-%02d.json", i%2, i)] = fmt.Sprintf(`{"id":"VULN-%02d"}`, i)
 	}
@@ -365,7 +366,15 @@ func TestUnzip(t *testing.T) {
 		t.Fatalf("unzip() error: %v", err)
 	}
 	for name, content := range want {
-		if got, err := os.ReadFile(filepath.Join(dest, name)); err != nil || string(got) != content {
+		p := filepath.Join(dest, name)
+		if strings.HasSuffix(name, "/") {
+			if info, err := os.Stat(p); err != nil || !info.IsDir() {
+				t.Fatalf("expected dir %q (err=%v)", name, err)
+			}
+
+			continue
+		}
+		if got, err := os.ReadFile(p); err != nil || string(got) != content {
 			t.Fatalf("extracted %q = %q (err=%v), want %q", name, string(got), err, content)
 		}
 	}
@@ -409,5 +418,38 @@ func TestUploadRecordToStore_SkipUnchangedCRC32C(t *testing.T) {
 	}
 	if !slices.Equal(store.deletedGCS, []string{stalePath}) {
 		t.Errorf("deletedGCS = %v, want [%s]", store.deletedGCS, stalePath)
+	}
+}
+
+func TestRunAndDecodeLinter(t *testing.T) {
+	if got, err := decodeLinterOutput(strings.NewReader(`{}`)); err != nil || len(got) != 0 {
+		t.Fatalf("decodeLinterOutput({}) = %v, %v; want empty map, nil", got, err)
+	}
+	for _, in := range []string{"", "{invalid"} {
+		if _, err := decodeLinterOutput(strings.NewReader(in)); err == nil {
+			t.Errorf("decodeLinterOutput(%q) succeeded, want error", in)
+		}
+	}
+
+	tmp := t.TempDir()
+	okBin := filepath.Join(tmp, "ok.sh")
+	//nolint:gosec // G306: executable test helper script
+	if err := os.WriteFile(okBin, []byte("#!/bin/sh\nprintf '{\"tmp/GHSA-1.json\":[{\"Code\":\"REC:001\",\"Message\":\"bad\"}]}'\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := runLinter(okBin, tmp, 0)
+	if err != nil || len(got["tmp/GHSA-1.json"]) != 1 || got["tmp/GHSA-1.json"][0].Code != "REC:001" {
+		t.Fatalf("runLinter(exit 1) = %+v, %v", got, err)
+	}
+
+	failBin := filepath.Join(tmp, "fail.sh")
+	//nolint:gosec // G306: executable test helper script
+	if err := os.WriteFile(failBin, []byte("#!/bin/sh\nexit 2\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runLinter(failBin, tmp, 1); err == nil {
+		t.Fatal("runLinter(exit 2, empty stdout) succeeded, want error")
+	} else if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+		t.Errorf("expected wrapped *exec.ExitError, got %v", err)
 	}
 }

@@ -15,6 +15,8 @@
 package schema
 
 import (
+	"strings"
+	"sync"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/util/yaml"
@@ -92,4 +94,24 @@ func TestReplaceJSONNullEscapes(t *testing.T) {
 			t.Errorf("got %s, want %s", got, want)
 		}
 	})
+}
+
+func TestValidate_Concurrent(t *testing.T) {
+	valid := []byte(`{"id":"OSV-2026-1","modified":"2026-01-01T00:00:00Z"}`)
+	invalid := []byte(`{"id":"OSV-2026-1"}`)
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 10 {
+				if err := Validate(valid); err != nil {
+					t.Errorf("Validate(valid) unexpected error: %v", err)
+				}
+				if err := Validate(invalid); err == nil || !strings.HasPrefix(err.Error(), "schema validation failed:\n") {
+					t.Errorf("Validate(invalid) = %v, want schema validation failure", err)
+				}
+			}
+		})
+	}
+	wg.Wait()
 }

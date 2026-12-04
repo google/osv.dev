@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/ossf/osv-schema/bindings/go/osvconstants"
 	"github.com/xeipuuv/gojsonschema"
@@ -20,6 +21,10 @@ import (
 var schemaBytes []byte
 
 var validEcosystems = populateValidEcosystems()
+
+var compiledSchema = sync.OnceValues(func() (*gojsonschema.Schema, error) {
+	return gojsonschema.NewSchema(gojsonschema.NewBytesLoader(schemaBytes))
+})
 
 func populateValidEcosystems() map[osvconstants.Ecosystem]struct{} {
 	var s struct {
@@ -51,10 +56,12 @@ func IsKnownEcosystem(ecosystem string) bool {
 
 // Validate checks the given data against the OSV JSON schema.
 func Validate(data []byte) error {
-	schemaLoader := gojsonschema.NewBytesLoader(schemaBytes)
-	documentLoader := gojsonschema.NewBytesLoader(data)
+	compiled, err := compiledSchema()
+	if err != nil {
+		return fmt.Errorf("failed to run schema validation: %w", err)
+	}
 
-	result, err := gojsonschema.Validate(schemaLoader, documentLoader)
+	result, err := compiled.Validate(gojsonschema.NewBytesLoader(data))
 	if err != nil {
 		return fmt.Errorf("failed to run schema validation: %w", err)
 	}

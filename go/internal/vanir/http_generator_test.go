@@ -79,7 +79,7 @@ func TestHTTPSignatureGenerator(t *testing.T) {
 		testVuln("OSV-NONCANON-IDX"),
 		testVuln("OSV-BAD-SIG"),
 		testVuln("OSV-EMPTY"),
-	}, "")
+	})
 	if err != nil {
 		t.Fatalf("GenerateBatch: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestHTTPSignatureGenerator_RetriesAndErrors(t *testing.T) {
 	}))
 	t.Cleanup(flaky.Close)
 	gen := &HTTPSignatureGenerator{SandboxURL: flaky.URL, HTTPClient: flaky.Client(), retryBackoff: time.Millisecond}
-	got, err := gen.GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-RETRY")}, "")
+	got, err := gen.GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-RETRY")})
 	if err != nil || len(got["OSV-RETRY"][0]) != 1 || attempts.Load() != 3 {
 		t.Fatalf("retry failed: got=%+v err=%v attempts=%d", got, err, attempts.Load())
 	}
@@ -143,7 +143,7 @@ func TestHTTPSignatureGenerator_RetriesAndErrors(t *testing.T) {
 	}))
 	t.Cleanup(dropper.Close)
 	dropGen := &HTTPSignatureGenerator{SandboxURL: dropper.URL, HTTPClient: dropper.Client(), retryBackoff: time.Millisecond}
-	got, err = dropGen.GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-DROP")}, "")
+	got, err = dropGen.GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-DROP")})
 	if err != nil || len(got["OSV-DROP"][0]) != 1 || transportAttempts.Load() != 3 {
 		t.Fatalf("transport retry failed: got=%+v err=%v attempts=%d", got, err, transportAttempts.Load())
 	}
@@ -156,7 +156,7 @@ func TestHTTPSignatureGenerator_RetriesAndErrors(t *testing.T) {
 	}))
 	t.Cleanup(timedOut.Close)
 	_, err = (&HTTPSignatureGenerator{SandboxURL: timedOut.URL, HTTPClient: timedOut.Client(), retryBackoff: time.Millisecond}).
-		GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-TIMEOUT")}, "")
+		GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-TIMEOUT")})
 	if err == nil || !strings.Contains(err.Error(), "status 504") || timeoutAttempts.Load() != 1 {
 		t.Fatalf("expected 504 to fail without retry: err=%v attempts=%d", err, timeoutAttempts.Load())
 	}
@@ -174,7 +174,7 @@ func TestHTTPSignatureGenerator_RetriesAndErrors(t *testing.T) {
 		}))
 		t.Cleanup(redir.Close)
 
-		_, err := (&HTTPSignatureGenerator{SandboxURL: redir.URL}).GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-REDIR")}, "")
+		_, err := (&HTTPSignatureGenerator{SandboxURL: redir.URL}).GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-REDIR")})
 		if err == nil || redirectHit.Load() || !strings.Contains(err.Error(), fmt.Sprintf("status %d", code)) {
 			t.Errorf("redirect %d should be refused without hitting target (err=%v hit=%v)", code, err, redirectHit.Load())
 		}
@@ -196,7 +196,7 @@ func TestHTTPSignatureGenerator_RetriesAndErrors(t *testing.T) {
 			_, _ = w.Write([]byte(tc.body))
 		}))
 		t.Cleanup(srv.Close)
-		_, err := (&HTTPSignatureGenerator{SandboxURL: srv.URL}).GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-ERR")}, "")
+		_, err := (&HTTPSignatureGenerator{SandboxURL: srv.URL}).GenerateBatch(context.Background(), []*osvschema.Vulnerability{testVuln("OSV-ERR")})
 		if err == nil || !strings.Contains(err.Error(), tc.wantSub) {
 			t.Errorf("%s: got err=%v, want substring %q", tc.name, err, tc.wantSub)
 		}

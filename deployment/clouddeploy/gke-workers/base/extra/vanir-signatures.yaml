@@ -18,11 +18,11 @@ spec:
             imagePullPolicy: Always
             resources:
               requests:
-                cpu: "12"
-                memory: "100Gi"
+                cpu: "1"
+                memory: "2Gi"
               limits:
-                cpu: "28"
-                memory: "220Gi"
+                cpu: "2"
+                memory: "4Gi"
             env:
               - name: POSTGRES_PORT
                 value: "6432"
@@ -37,10 +37,4 @@ spec:
                   secretKeyRef:
                     name: osv-db-worker-password
                     key: password
-          nodeSelector:
-            cloud.google.com/gke-nodepool: highend
-          tolerations:
-          - key: workloadType
-            operator: Equal
-            value: highend
           restartPolicy: Never

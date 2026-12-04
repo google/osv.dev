@@ -287,7 +287,7 @@ steps:
 
 # Build/push vanir-signatures images to gcr.io/oss-vdb.
 - name: gcr.io/cloud-builders/docker
-  args: ['buildx', 'build', '--load', '-t', 'gcr.io/oss-vdb/vanir-signatures:latest', '-t', 'gcr.io/oss-vdb/vanir-signatures:$COMMIT_SHA', '--target', 'vanir-signatures', '--build-context', 'bindings=../bindings', '--build-context', 'poetry=../docker/poetry', '-f', 'Dockerfile', '--pull', '.']
+  args: ['buildx', 'build', '--load', '-t', 'gcr.io/oss-vdb/vanir-signatures:latest', '-t', 'gcr.io/oss-vdb/vanir-signatures:$COMMIT_SHA', '--target', 'vanir-signatures', '--build-context', 'bindings=../bindings', '-f', 'Dockerfile', '--pull', '.']
   dir: 'go'
   id: 'build-vanir-signatures'
   waitFor: ['build-importer']

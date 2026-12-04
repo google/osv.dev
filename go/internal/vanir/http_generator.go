@@ -94,7 +94,7 @@ func NewHTTPSignatureGenerator(ctx context.Context, sandboxURL string) (*HTTPSig
 	}, nil
 }
 
-func (g *HTTPSignatureGenerator) GenerateBatch(ctx context.Context, vulns []*osvschema.Vulnerability, _ string) (SignatureMap, error) {
+func (g *HTTPSignatureGenerator) GenerateBatch(ctx context.Context, vulns []*osvschema.Vulnerability) (SignatureMap, error) {
 	result := make(SignatureMap, len(vulns))
 	for _, v := range vulns {
 		if v == nil {

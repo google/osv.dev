@@ -227,9 +227,34 @@ func ConvertAndExportCVEToOSV(cve models.CVE5, vulnSink io.Writer, metricsSink i
 	return metrics, nil
 }
 
+// ignoredURLs are generic landing/registry URLs that shouldn't be added as references on their own.
+var ignoredURLs = map[string]bool{
+	"bitbucket.org":                true,
+	"crates.io":                    true,
+	"github.com":                   true,
+	"gitlab.com":                   true,
+	"npmjs.com":                    true,
+	"nuget.org":                    true,
+	"packagist.org":                true,
+	"pkg.go.dev":                   true,
+	"pypi.org":                     true,
+	"registry.npmjs.org":           true,
+	"repo.hex.pm":                  true,
+	"repo.maven.apache.org":        true,
+	"repo.maven.apache.org/maven2": true,
+	"rubygems.org":                 true,
+	"wordpress.org/plugins":        true,
+	"wordpress.org/themes":         true,
+}
+
 func isIgnoredURL(u string) bool {
-	trimmed := strings.TrimRight(strings.ToLower(strings.TrimSpace(u)), "/")
-	return trimmed == "https://wordpress.org/plugins" || trimmed == "http://wordpress.org/plugins"
+	s := strings.ToLower(strings.TrimSpace(u))
+	s = strings.TrimPrefix(s, "https://")
+	s = strings.TrimPrefix(s, "http://")
+	s = strings.TrimPrefix(s, "www.")
+	s = strings.TrimRight(s, "/")
+
+	return ignoredURLs[s]
 }
 
 // identifyPossibleURLs extracts all URLs from a CVE object.

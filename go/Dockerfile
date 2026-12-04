@@ -234,6 +234,18 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -o /app/vanir_signatures ./cmd/vanir_signatures/
 
+FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 AS vanir-signatures
+COPY --from=vanir-signatures-build /app/vanir_signatures /
+ENTRYPOINT ["/vanir_signatures"]
+
+# ========================================================
+# Target: Vanir Sandbox
+# ========================================================
+FROM builder AS vanir-sandbox-build
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -o /app/vanir_sandbox ./cmd/vanir_sandbox/
+
 FROM python:3.13-slim@sha256:8d9d0b8bcf6506481eae4907c18f5e3e7902e629f5f6d684f9e7c32e85e3ddf0 AS vanir-python-deps
 ENV POETRY_HOME="/opt/poetry"
 COPY --from=poetry requirements.txt ./poetry-requirements.txt
@@ -244,23 +256,6 @@ WORKDIR /app
 COPY cmd/vanir_signatures/pyproject.toml cmd/vanir_signatures/poetry.lock ./
 COPY cmd/vanir_signatures/osv/pyproject.toml cmd/vanir_signatures/osv/README.md cmd/vanir_signatures/osv/vulnerability_pb2.py ./osv/
 RUN POETRY_VIRTUALENVS_IN_PROJECT=true poetry install --only main --no-interaction --no-ansi
-
-FROM python:3.13-slim@sha256:8d9d0b8bcf6506481eae4907c18f5e3e7902e629f5f6d684f9e7c32e85e3ddf0 AS vanir-signatures
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=vanir-python-deps /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH"
-COPY --from=vanir-signatures-build /app/vanir_signatures /usr/local/bin/vanir_signatures
-COPY cmd/vanir_signatures/generate_signatures.py /usr/local/bin/generate_signatures.py
-RUN chmod 755 /usr/local/bin/generate_signatures.py
-ENTRYPOINT ["/usr/local/bin/vanir_signatures"]
-
-# ========================================================
-# Target: Vanir Sandbox
-# ========================================================
-FROM builder AS vanir-sandbox-build
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -o /app/vanir_sandbox ./cmd/vanir_sandbox/
 
 FROM python:3.13-slim@sha256:8d9d0b8bcf6506481eae4907c18f5e3e7902e629f5f6d684f9e7c32e85e3ddf0 AS vanir-sandbox
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates tini && \

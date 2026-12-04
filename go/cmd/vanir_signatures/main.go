@@ -40,46 +40,24 @@ func main() {
 		maxWorkers int
 		dryRun     bool
 		hours      int
-		pythonBin  string
-		scriptPath string
 		sandboxURL string
 	)
 
-	flag.IntVar(&batchSize, "batch-size", 100, "Number of vulnerabilities to process in each batch.")
-	flag.IntVar(&maxWorkers, "max-workers", 10, "Maximum number of parallel batch workers.")
+	flag.IntVar(&batchSize, "batch-size", 1, "Number of vulnerabilities to process serially per worker batch.")
+	flag.IntVar(&maxWorkers, "max-workers", 15, "Maximum number of parallel workers calling vanir-sandbox.")
 	flag.BoolVar(&dryRun, "dry-run", false, "Perform a dry run without modifying GCS or Datastore.")
 	flag.IntVar(&hours, "hours", 0, "Number of hours back to process modified records.")
-	flag.StringVar(&pythonBin, "python-bin", "python3", "Python interpreter binary to use.")
-	flag.StringVar(&scriptPath, "script-path", "/usr/local/bin/generate_signatures.py", "Path to the Python Vanir signature generation script.")
-	flag.StringVar(&sandboxURL, "sandbox-url", os.Getenv("VANIR_SANDBOX_URL"), "URL of the remote Cloud Run vanir-sandbox service (defaults to VANIR_SANDBOX_URL). If empty, runs generate_signatures.py locally.")
+	flag.StringVar(&sandboxURL, "sandbox-url", os.Getenv("VANIR_SANDBOX_URL"), "Required URL of the remote Cloud Run vanir-sandbox service (defaults to VANIR_SANDBOX_URL).")
 	flag.Parse()
-
-	batchSizeSet := false
-	maxWorkersSet := false
-	flag.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "batch-size":
-			batchSizeSet = true
-		case "max-workers":
-			maxWorkersSet = true
-		}
-	})
-	// Cloud Run vanir-sandbox processes one vulnerability per request (concurrency=1);
-	// default to batch-size=1 and max-workers=15 so Runner fans out across instances
-	// and isolates retries.
-	if sandboxURL != "" {
-		if !batchSizeSet {
-			batchSize = 1
-		}
-		if !maxWorkersSet {
-			maxWorkers = 15
-		}
-	}
 
 	logger.InitGlobalLogger()
 	defer logger.Close()
 
 	ctx := context.Background()
+
+	if strings.TrimSpace(sandboxURL) == "" {
+		logger.FatalContext(ctx, "VANIR_SANDBOX_URL environment variable or -sandbox-url flag must be set (local non-sandbox execution is disabled)")
+	}
 
 	projectID := os.Getenv("GOOGLE_CLOUD_PROJECT")
 	if projectID == "" {
@@ -124,17 +102,11 @@ func main() {
 	}
 	jobStore := osvdatastore.NewJobDataStore(dsClient)
 
-	var generator vanir.SignatureGenerator
-	if sandboxURL != "" {
-		httpGen, err := vanir.NewHTTPSignatureGenerator(ctx, sandboxURL)
-		if err != nil {
-			logger.FatalContext(ctx, "Failed to create HTTP Vanir sandbox generator", slog.Any("error", err))
-		}
-		generator = httpGen
-		logger.InfoContext(ctx, "Using remote Vanir sandbox generator", slog.String("sandbox_url", sandboxURL))
-	} else {
-		generator = vanir.NewPythonGenerator(pythonBin, scriptPath)
+	generator, err := vanir.NewHTTPSignatureGenerator(ctx, sandboxURL)
+	if err != nil {
+		logger.FatalContext(ctx, "Failed to create HTTP Vanir sandbox generator", slog.Any("error", err))
 	}
+	logger.InfoContext(ctx, "Using remote Vanir sandbox generator", slog.String("sandbox_url", generator.SandboxURL))
 
 	runner := &vanir.Runner{
 		VulnStore: vulnStore,

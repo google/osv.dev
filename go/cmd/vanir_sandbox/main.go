@@ -176,11 +176,17 @@ func (s *sandboxServer) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	//nolint:gosec // G115: uidBase + (n % uidSpan) is always in [10000, 59999].
 	uid := uint32(uidBase + (n % uidSpan))
 
+	start := time.Now()
+	logger.InfoContext(ctx, "Generating Vanir signatures",
+		slog.String("vuln_id", meta.ID),
+		slog.Int64("seq", n))
+
 	sigs, err := s.executeRequest(ctx, n, uid, meta.ID, &req)
 	if err != nil {
 		logger.ErrorContext(ctx, "Sandbox execution failed",
 			slog.String("vuln_id", meta.ID),
 			slog.Int64("seq", n),
+			slog.Duration("duration", time.Since(start)),
 			slog.Any("error", err))
 		status := http.StatusInternalServerError
 		if errors.Is(err, errChildTimeout) {
@@ -190,6 +196,12 @@ func (s *sandboxServer) handleGenerate(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+
+	logger.InfoContext(ctx, "Generated Vanir signatures",
+		slog.String("vuln_id", meta.ID),
+		slog.Int64("seq", n),
+		slog.Bool("has_signatures", len(sigs) > 2),
+		slog.Duration("duration", time.Since(start)))
 
 	respBytes, err := json.Marshal(GenerateResponse{Signatures: sigs})
 	if err != nil {

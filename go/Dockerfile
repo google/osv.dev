@@ -292,8 +292,8 @@ FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb910
 ENV GOMAXPROCS=8
 RUN apk add --no-cache "git>=2.54.1"
 WORKDIR /src
-# Using osv-schema v1.9.0
-RUN git clone https://github.com/ossf/osv-schema.git osv-schema && cd osv-schema && git checkout e511d3e8f5169fad151dee03ff1c5000c1ec51fe
+# Using osv-schema v1.9.3
+RUN git clone https://github.com/ossf/osv-schema.git osv-schema && cd osv-schema && git checkout c7887883969419508b5ad22ce6c12b256eea461e
 WORKDIR /src/osv-schema/tools/osv-linter
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \

@@ -1844,6 +1844,41 @@ func TestExtractVersionsFromText(t *testing.T) {
 			wantLastAff:  "77f55c4b466e99327c24ace8a2913d3ba7e2ccd5",
 			wantRangeTyp: "GIT",
 		},
+		{
+			name:         "leading below version",
+			text:         "An issue was discovered in FooBar below version 2.0.0 that allows a remote attacker to execute arbitrary code.",
+			wantIntro:    "0",
+			wantFixed:    "2.0.0",
+			wantRangeTyp: "UNSPECIFIED",
+		},
+		{
+			name:         "leading below version without version keyword",
+			text:         "A denial of service vulnerability exists in FooBar below 1.9.4.",
+			wantIntro:    "0",
+			wantFixed:    "1.9.4",
+			wantRangeTyp: "UNSPECIFIED",
+		},
+		{
+			name:         "trailing or older",
+			text:         "FooBar 1.2.3 or older contains a buffer overflow vulnerability.",
+			wantIntro:    "0",
+			wantLastAff:  "1.2.3",
+			wantRangeTyp: "UNSPECIFIED",
+		},
+		{
+			name:         "trailing or earlier",
+			text:         "FooBar 2.5.1 or earlier allows an attacker to bypass authentication.",
+			wantIntro:    "0",
+			wantLastAff:  "2.5.1",
+			wantRangeTyp: "UNSPECIFIED",
+		},
+		{
+			name:         "trailing or below",
+			text:         "FooBar 3.1.0 or below is vulnerable to cross-site scripting.",
+			wantIntro:    "0",
+			wantLastAff:  "3.1.0",
+			wantRangeTyp: "UNSPECIFIED",
+		},
 	}
 
 	for _, tc := range tests {
@@ -1869,6 +1904,24 @@ func TestExtractVersionsFromText(t *testing.T) {
 			}
 			if events[1].GetLastAffected() != tc.wantLastAff {
 				t.Errorf("LastAffected = %q, want %q", events[1].GetLastAffected(), tc.wantLastAff)
+			}
+		})
+	}
+}
+
+func TestExtractVersionsFromText_NoVersionPhrase(t *testing.T) {
+	texts := []string{
+		"See below for the full list of affected products.",
+		"The fix is described below in the release notes.",
+		"Versions 1.0 and 2.0 are both supported.",
+		"This affects 1.2.3 or newer releases.",
+	}
+
+	for _, text := range texts {
+		t.Run(text, func(t *testing.T) {
+			metrics := &models.ConversionMetrics{}
+			if got := ExtractVersionsFromText(nil, text, metrics, models.VersionSourceDescription); len(got) != 0 {
+				t.Errorf("ExtractVersionsFromText(%q) returned ranges %+v, want none", text, got)
 			}
 		})
 	}

@@ -1620,15 +1620,15 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
       display: grid;
       grid-template-rows: $ecosystem-name-height $ecosystem-count-wrapper-height;
       grid-column-gap: 4px;
-      // Indeterminate number of columns of minimum 80px width.
-      grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+      // Indeterminate number of columns of minimum 96px width, enough for a 10 character name.
+      grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
       // Force columns outside of available space to overflow.
       // These do not use the value set in grid-template-columns, so set it.
       overflow-x: auto;
       overflow-y: hidden;
       /* Hide vertical scrollbar */
       grid-auto-flow: column;
-      grid-auto-columns: minmax(80px, 1fr);
+      grid-auto-columns: minmax(96px, 1fr);
       padding-bottom: 12px;
 
       /* Custom scrollbar styling */

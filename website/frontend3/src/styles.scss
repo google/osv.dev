@@ -25,6 +25,7 @@
   --osv-search-bg: #696969;
   --osv-search-border: rgba(255, 255, 255, 0.3);
   --osv-ecosystems-bg: #333333;
+  --osv-ecosystems-track-bg: #161616;
   --osv-tooltip-bg: #11111199;
   --osv-tab-inactive: #aaaaaa;
   --osv-tab-active: #ffffff;
@@ -51,6 +52,7 @@
   --osv-search-bg: rgba(255, 255, 255, 0.95);
   --osv-search-border: rgba(0, 0, 0, 0.2);
   --osv-ecosystems-bg: #e8e8e8;
+  --osv-ecosystems-track-bg: #fafafa;
   --osv-tooltip-bg: #4f4f4fc8;
   --osv-tab-inactive: #cccccc;
   --osv-tab-active: #ffffff;
@@ -97,6 +99,7 @@ $osv-border-color: var(--osv-border);
 $osv-code-bg: var(--osv-code-bg);
 $osv-hover-bg: var(--osv-hover-bg);
 $osv-ecosystems-bg: var(--osv-ecosystems-bg);
+$osv-ecosystems-track-bg: var(--osv-ecosystems-track-bg);
 $osv-search-bg: var(--osv-search-bg);
 $osv-search-border: var(--osv-search-border);
 $osv-tooltip-bg: var(--osv-tooltip-bg);
@@ -1571,7 +1574,11 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
   }
 
   .ecosystems-section {
-    $ecosystem-name-height: 30px;
+    // Room for a boxed name that wraps onto three lines.
+    $ecosystem-name-height: 84px;
+    // Wide enough for a boxed 10 character name.
+    $ecosystem-column-min-width: 112px;
+    $ecosystem-line-color: #a0a0a0;
     $ecosystem-count-wrapper-height: 210px;
     margin-left: 0;
     margin-right: 0;
@@ -1583,13 +1590,25 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
       margin-top: 20px;
       height: $ecosystem-count-wrapper-height;
 
+      // The track the bubbles sit on, between the two inner grid lines.
+      &::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 52px;
+        height: 105px;
+        background: $osv-ecosystems-track-bg;
+        z-index: 0;
+      }
+
       .ecosystems-line-mid,
       .ecosystems-line-0,
       .ecosystems-line-1,
       .ecosystems-line-2,
       .ecosystems-line-3 {
         width: 100%;
-        border-top: 1px dashed #a0a0a0;
+        border-top: 1px dashed $ecosystem-line-color;
         position: absolute;
         z-index: 1;
       }
@@ -1620,15 +1639,15 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
       display: grid;
       grid-template-rows: $ecosystem-name-height $ecosystem-count-wrapper-height;
       grid-column-gap: 4px;
-      // Indeterminate number of columns of minimum 80px width.
-      grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+      // Indeterminate number of columns of a minimum width.
+      grid-template-columns: repeat(auto-fit, minmax($ecosystem-column-min-width, 1fr));
       // Force columns outside of available space to overflow.
       // These do not use the value set in grid-template-columns, so set it.
       overflow-x: auto;
       overflow-y: hidden;
       /* Hide vertical scrollbar */
       grid-auto-flow: column;
-      grid-auto-columns: minmax(80px, 1fr);
+      grid-auto-columns: minmax($ecosystem-column-min-width, 1fr);
       padding-bottom: 12px;
 
       /* Custom scrollbar styling */
@@ -1660,16 +1679,43 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
         top: $ecosystem-count-wrapper-height;
         height: $ecosystem-name-height;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: center;
         text-align: center;
         font-family: $osv-heading-font-family;
+        box-sizing: border-box;
+        padding: 14px 6px 0;
 
+        // The name is a boxed link to the same page as its bubble.
+        a {
+          display: block;
+          width: 100%;
+          box-sizing: border-box;
+          padding: 5px 4px;
+          line-height: 16px;
+          border: 1px solid $ecosystem-line-color;
+          border-radius: $osv-border-radius-small;
+          background: $osv-background;
+          color: inherit;
+          text-decoration: none;
+          transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+        }
       }
 
       .ecosystem-count-wrapper {
         position: relative;
         top: -$ecosystem-name-height;
+
+        // Line joining the bubble to its name. It starts behind the bubble.
+        &::before {
+          content: "";
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          bottom: -14px;
+          border-left: 1px solid $ecosystem-line-color;
+          transition: border-color 0.15s ease;
+        }
 
         a {
           text-decoration: none;
@@ -1693,12 +1739,14 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
         border-radius: 50%;
         text-align: center;
         z-index: 1;
+        transition: transform 0.15s ease, background-color 0.15s ease;
 
         .tooltip {
           display: none;
           color: $osv-white;
           position: absolute;
           background: $osv-tooltip-bg;
+          border: 1px solid #8a8a8a;
           width: 250px;
           line-height: 16px;
           padding: 5px;
@@ -1706,14 +1754,47 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
         }
       }
 
-      .ecosystem-count:hover {
+      // A bubble and its name react as one item, whichever of the two is
+      // hovered or focused. The name comes before the bubble in the markup,
+      // so the bubble-to-name direction needs :has().
+      .ecosystem-count:hover,
+      .ecosystem-count-wrapper a:focus-visible .ecosystem-count,
+      .ecosystem-name:has(a:hover) + .ecosystem-count-wrapper .ecosystem-count,
+      .ecosystem-name:has(a:focus-visible) + .ecosystem-count-wrapper .ecosystem-count {
         background: #d4d4d4;
         cursor: pointer;
-
+        transform: translateX(-50%) translateY(-50%) scale(1.08);
         z-index: 2;
 
         .tooltip {
           display: block;
+          // Undo the bubble's scale so the tooltip text keeps its size.
+          transform: scale(0.926);
+          transform-origin: top left;
+        }
+      }
+
+      .ecosystem-name:has(a:hover) a,
+      .ecosystem-name:has(a:focus-visible) a,
+      .ecosystem-name:has(+ .ecosystem-count-wrapper .ecosystem-count:hover) a,
+      .ecosystem-name:has(+ .ecosystem-count-wrapper a:focus-visible) a {
+        transform: scale(1.06);
+        border-color: $osv-text-color;
+        background: $osv-ecosystems-bg;
+      }
+
+      .ecosystem-count-wrapper:has(.ecosystem-count:hover)::before,
+      .ecosystem-count-wrapper:has(a:focus-visible)::before,
+      .ecosystem-name:has(a:hover) + .ecosystem-count-wrapper::before,
+      .ecosystem-name:has(a:focus-visible) + .ecosystem-count-wrapper::before {
+        border-left-color: $osv-text-color;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ecosystem-count,
+        .ecosystem-name a,
+        .ecosystem-count-wrapper::before {
+          transition: none;
         }
       }
     }

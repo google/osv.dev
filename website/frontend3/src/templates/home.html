@@ -44,7 +44,7 @@
         <div class="ecosystems-line-3"></div>
         <dl class="ecosystem-counts">
           {{ range .Ecosystems }}
-          <dt class="ecosystem-name">{{ .Name }}</dt>
+          <dt class="ecosystem-name"><a href="/list?ecosystem={{ .Name }}">{{ .Name }}</a></dt>
           <dd class="ecosystem-count-wrapper">
             <a href="/list?ecosystem={{ .Name }}">
               <span class="ecosystem-count" style="

@@ -7,7 +7,9 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/ossf/osv-schema/bindings/go/osvconstants"
@@ -21,6 +23,10 @@ import (
 var schemaBytes []byte
 
 var validEcosystems = populateValidEcosystems()
+
+var compiledSchema = sync.OnceValues(func() (*gojsonschema.Schema, error) {
+	return gojsonschema.NewSchema(gojsonschema.NewBytesLoader(schemaBytes))
+})
 
 func populateValidEcosystems() map[osvconstants.Ecosystem]struct{} {
 	var s struct {
@@ -50,12 +56,45 @@ func IsKnownEcosystem(ecosystem string) bool {
 	return ok
 }
 
+// MaxIDLength caps the length of a vulnerability ID so derived Datastore keys
+// (e.g. "<id>-<page>" on AffectedCommits) stay well within Datastore's 1500-byte key limit.
+const MaxIDLength = 256
+
+var validIDRegex = regexp.MustCompile(`^[a-zA-Z0-9:_.-]+$`)
+
+// IsValidID reports whether id uses only characters permitted by the OSV schema
+// (^[a-zA-Z0-9:_.-]+$), does not exceed MaxIDLength, and is not "." or "..".
+func IsValidID(id string) bool {
+	if id == "" || id == "." || id == ".." || len(id) > MaxIDLength {
+		return false
+	}
+
+	return validIDRegex.MatchString(id)
+}
+
+// HasValidPrefix reports whether name starts with any of the configured ID prefixes
+// (or returns true when no prefixes are configured).
+func HasValidPrefix(name string, idPrefixes []string) bool {
+	if len(idPrefixes) == 0 {
+		return true
+	}
+	for _, prefix := range idPrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Validate checks the given data against the OSV JSON schema.
 func Validate(data []byte) error {
-	schemaLoader := gojsonschema.NewBytesLoader(schemaBytes)
-	documentLoader := gojsonschema.NewBytesLoader(data)
+	compiled, err := compiledSchema()
+	if err != nil {
+		return fmt.Errorf("failed to run schema validation: %w", err)
+	}
 
-	result, err := gojsonschema.Validate(schemaLoader, documentLoader)
+	result, err := compiled.Validate(gojsonschema.NewBytesLoader(data))
 	if err != nil {
 		return fmt.Errorf("failed to run schema validation: %w", err)
 	}

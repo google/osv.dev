@@ -331,9 +331,12 @@ All Go microservices are compiled using a single, unified multi-target Dockerfil
    - Long-running metrics collector daemon (`go/cmd/custommetrics/`) that periodically reads batch/dataset state from Datastore (`JobData`, `SourceRepository`, `ImportFindings`) and GCS (`all.zip`, `modified_id.csv`) and exposes dataset, drift, reconciler, deleter, and linter state metrics on `:9090/metrics` for GMP/Grafana.
 
 13. **`vanir_signatures`**:
-   - Cron job orchestrated in Go (`go/cmd/vanir_signatures/` and `go/internal/vanir/`) that queries modified vulnerabilities, shells out to a minimal Python helper script (`generate_signatures.py`) to run Vanir signature generation, and writes enriched signatures back to the database.
+   - Distroless Go cron job (`go/cmd/vanir_signatures/` and `go/internal/vanir/`) that queries modified vulnerabilities, delegates signature generation to the remote Cloud Run `vanir-sandbox` service (required `VANIR_SANDBOX_URL`), and writes results back to the database. Local non-sandbox execution is disabled.
 
-14. **`ubuntubinarymapper`**:
+14. **`vanir_sandbox`**:
+   - Untrusted Cloud Run Gen2 HTTP service (`go/cmd/vanir_sandbox/`) that executes `generate_signatures.py` for a single vulnerability record per request under a unique non-root Linux UID, isolated `0700` work directory, and fail-closed post-request `kill(-1, SIGKILL)` UID reaping, running with a zero-IAM-role service account and no VPC access.
+
+15. **`ubuntubinarymapper`**:
    - Run as a cron job (`go/cmd/ubuntubinarymapper/`).
    - Reads `Ubuntu/modified_id.csv` from the exported GCS bucket (`gs://osv-vulnerabilities`) with a 1-hour lookback window, downloads modified Ubuntu vulnerability records (via `Ubuntu/all.zip` or individual `Ubuntu/<id>.json` files), extracts binary-to-source package name mappings from `ecosystem_specific`, and persists them to Datastore (`UbuntuPackageMapping`) alongside a `JobData` execution checkpoint (or to a local JSON file via `-output-json`).
 
@@ -343,7 +346,7 @@ All Go microservices are compiled using a single, unified multi-target Dockerfil
    - `repo-allowlist-sync`: Synchronizes the repository allowlist YAML files (`repo_allowlist.yaml` for prod, `repo_allowlist_test.yaml` for staging) to `RepoAllowList` entities in Datastore. Runs automatically via Cloud Build when those files change on `master`, so changing per-repo Git enumeration behavior is normally just a YAML PR. See its [README](go/cmd/tools/repo-allowlist-sync/README.md).
 
 15. **Other jobs and utilities**:
-   - `osv-linter-worker`: Runs the OSV linter over the exported data and writes findings to GCS and Datastore (`ImportFinding`).
+   - `osv-linter-worker`: Runs the OSV linter over the exported data, applies provider-specific suppressions (`go/internal/linter/suppressions.yaml`), and writes findings to GCS (`Suppressed: true` retained for UI inspection) and Datastore (`ImportFinding`, excluding suppressed findings).
    - `generatesitemap`: Generates the website sitemaps from exported vulnerability data.
    - `recordchecker`: Checks that every `Vulnerability` in Datastore has an up-to-date GCS record.
    - `staging_api_test`: Load/performance tester that replays traffic against the staging API.
@@ -353,6 +356,7 @@ All Go microservices are compiled using a single, unified multi-target Dockerfil
 ### Internal Shared Libraries (`go/internal/`)
 - **`api/`**: Shared package containing the core gRPC public server implementation of the OSV API.
 - **`website/`**: Shared package implementing HTTP handlers, templates, routing, vulnerability search logic, and the in-memory cached linter findings index/query engine for the Go website frontend.
+- **`linter/`**: Shared provider-specific `osv-linter` suppression rules (`go/internal/linter/suppressions.yaml`) and matcher used by both `osv-linter-worker` and `website`.
 - **`worker/`**: Core engine and subscriber logic for the Go worker.
 - **`importer/`**: Core importer engine (Git, REST, and GCS bucket source handling, deletion detection, reconciliation) used by `cmd/importer`.
 - **`recoverer/`**: Core engine and handlers for the Go recoverer.

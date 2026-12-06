@@ -3,11 +3,11 @@ module github.com/google/apitester
 go 1.27.4
 
 require (
-	github.com/gkampitakis/go-snaps v0.5.25
+	github.com/gkampitakis/go-snaps v0.5.26
 	github.com/google/go-cmp v0.7.0
-	github.com/tidwall/gjson v1.20.2
-	github.com/tidwall/pretty v1.3.0
-	github.com/tidwall/sjson v1.2.9
+	github.com/tidwall/gjson v1.20.6
+	github.com/tidwall/pretty v1.3.1
+	github.com/tidwall/sjson v1.2.11
 	gopkg.in/dnaeon/go-vcr.v4 v4.0.8
 )
 

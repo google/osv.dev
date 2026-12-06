@@ -15,6 +15,8 @@
 package schema
 
 import (
+	"strings"
+	"sync"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/util/yaml"
@@ -143,4 +145,64 @@ func TestSanitizeJSON(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestIsValidID(t *testing.T) {
+	tests := []struct {
+		name string
+		id   string
+		want bool
+	}{
+		{name: "standard OSV ID", id: "OSV-2026-1234", want: true},
+		{name: "ID with colon underscore dot", id: "openSUSE-SU-2024:0123-1_a.b", want: true},
+		{name: "max length ID", id: "OSV-" + strings.Repeat("a", MaxIDLength-4), want: true},
+		{name: "exceeds max length", id: "OSV-" + strings.Repeat("a", MaxIDLength-3), want: false},
+		{name: "empty ID", id: "", want: false},
+		{name: "single dot", id: ".", want: false},
+		{name: "double dot", id: "..", want: false},
+		{name: "forward slash traversal", id: "OSV-../../etc/passwd", want: false},
+		{name: "backslash traversal", id: `OSV-..\..\etc\passwd`, want: false},
+		{name: "space in ID", id: "SUSE-SU-403 Forbidden", want: false},
+		{name: "query injection", id: "PYSEC-2026-1?foo=bar", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsValidID(tt.id); got != tt.want {
+				t.Errorf("IsValidID(%q) = %v, want %v", tt.id, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHasValidPrefix(t *testing.T) {
+	if !HasValidPrefix("ANY-1", nil) {
+		t.Errorf("HasValidPrefix with empty prefixes = false, want true")
+	}
+	if !HasValidPrefix("RHSA-2026:0001", []string{"RHBA-", "RHSA-"}) {
+		t.Errorf("HasValidPrefix matching prefix = false, want true")
+	}
+	if HasValidPrefix("GHSA-xxxx-yyyy-zzzz", []string{"PYSEC-"}) {
+		t.Errorf("HasValidPrefix mismatched prefix = true, want false")
+	}
+}
+
+func TestValidate_Concurrent(t *testing.T) {
+	valid := []byte(`{"id":"OSV-2026-1","modified":"2026-01-01T00:00:00Z"}`)
+	invalid := []byte(`{"id":"OSV-2026-1"}`)
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 10 {
+				if err := Validate(valid); err != nil {
+					t.Errorf("Validate(valid) unexpected error: %v", err)
+				}
+				if err := Validate(invalid); err == nil || !strings.HasPrefix(err.Error(), "schema validation failed:\n") {
+					t.Errorf("Validate(invalid) = %v, want schema validation failure", err)
+				}
+			}
+		})
+	}
+	wg.Wait()
 }

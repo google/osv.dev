@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"slices"
 	"sync"
 	"time"
@@ -58,11 +57,11 @@ func (r *Runner) now() time.Time {
 func (r *Runner) Run(ctx context.Context) error {
 	batchSize := r.Config.BatchSize
 	if batchSize <= 0 {
-		batchSize = 100
+		batchSize = 1
 	}
 	maxWorkers := r.Config.MaxWorkers
 	if maxWorkers <= 0 {
-		maxWorkers = 10
+		maxWorkers = 15
 	}
 
 	currentRun := r.now()
@@ -239,19 +238,7 @@ func (r *Runner) processBatch(ctx context.Context, batch []*osvschema.Vulnerabil
 
 	logger.InfoContext(ctx, "Processing batch of vulnerabilities", slog.Int("count", len(batch)))
 
-	batchTempDir, err := os.MkdirTemp("", "vanir-batch-*")
-	if err != nil {
-		logger.ErrorContext(ctx, "Failed to create temporary directory for batch", slog.Any("error", err))
-		ids := make([]string, 0, len(batch))
-		for _, v := range batch {
-			ids = append(ids, v.GetId())
-		}
-
-		return 0, ids
-	}
-	defer os.RemoveAll(batchTempDir)
-
-	sigMap, err := r.Generator.GenerateBatch(ctx, batch, batchTempDir)
+	sigMap, err := r.Generator.GenerateBatch(ctx, batch)
 	if err != nil {
 		logger.ErrorContext(ctx, "Failed to generate Vanir signatures for batch", slog.Int("count", len(batch)), slog.Any("error", err))
 		ids := make([]string, 0, len(batch))

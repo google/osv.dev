@@ -316,6 +316,18 @@ summary: "Git test summary"
 	if pubVuln.GetSummary() != "Git test summary" {
 		t.Errorf("Expected summary 'Git test summary', got %s", pubVuln.GetSummary())
 	}
+
+	// Mismatched ID at source path is ignored without publishing.
+	publisherMock.Messages = nil
+	gitterMock.fileContentFunc = func(_ context.Context, _ *gitterpb.FileContentRequest) (*gitterpb.FileContentResponse, error) {
+		return &gitterpb.FileContentResponse{Content: []byte("id: OTHER-ID\nmodified: \"2025-01-01T00:00:00Z\"\n")}, nil
+	}
+	if err := rec.HandleGCSMissing(ctx, msg); err != nil {
+		t.Fatalf("HandleGCSMissing on ID mismatch returned error: %v", err)
+	}
+	if len(publisherMock.Messages) != 0 {
+		t.Errorf("Expected 0 published messages on ID mismatch, got %d", len(publisherMock.Messages))
+	}
 }
 
 func TestHandleGCSMissing_Bucket(t *testing.T) {

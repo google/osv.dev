@@ -46,7 +46,8 @@ module "osv_pipeline" {
     "cves",
   ]
 
-  create_oss_fuzz_subnet = true
+  create_oss_fuzz_subnet   = true
+  enable_workload_identity = true
 
   postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
@@ -57,6 +58,9 @@ module "osv" {
 
   project_id                       = "oss-vdb"
   worker_service_account_email     = module.osv_pipeline.worker_service_account_email
+  enable_workload_identity         = true
+  workload_identity_pool           = module.osv_pipeline.workload_identity_pool
+  backup_service_account_email     = module.osv_pipeline.backup_service_account_email
   deployment_service_account_email = "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com"
   frontend_deployer_service_account_emails = [
     "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com",
@@ -87,7 +91,7 @@ module "osv_api" {
 
   project_id                     = "oss-vdb"
   api_url                        = "api.osv.dev"
-  esp_version                    = "2.57.2"
+  esp_version                    = "2.57.3"
   frontend_service_account_email = module.osv.frontend_service_account_email
   service_account_email          = module.osv.frontend_service_account_email
 
@@ -210,6 +214,11 @@ output "postgres_read_pool_private_ip" {
   value       = module.osv_api.read_pool_private_ip_address
 }
 
+output "vanir_sandbox_uri" {
+  description = "HTTPS URI of the untrusted Vanir sandbox Cloud Run service"
+  value       = module.osv.vanir_sandbox_uri
+}
+
 output "grafana_ingress_ip" {
   description = "Global static IP address reserved for monitoring.osv.dev Ingress"
   value       = google_compute_global_address.grafana_ingress_ip.address
@@ -223,11 +232,11 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     external = {
       source  = "hashicorp/external"

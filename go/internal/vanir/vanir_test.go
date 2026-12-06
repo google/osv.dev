@@ -19,8 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"sync"
@@ -157,7 +155,7 @@ type fakeGenerator struct {
 	results SignatureMap
 }
 
-func (g *fakeGenerator) GenerateBatch(_ context.Context, vulns []*osvschema.Vulnerability, _ string) (SignatureMap, error) {
+func (g *fakeGenerator) GenerateBatch(_ context.Context, vulns []*osvschema.Vulnerability) (SignatureMap, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.batches = append(g.batches, slices.Clone(vulns))
@@ -442,57 +440,5 @@ func TestRunner_GlobalBatching(t *testing.T) {
 
 	if len(gen.batches) != 2 {
 		t.Fatalf("expected 2 batches, got %d", len(gen.batches))
-	}
-}
-
-func TestPythonGenerator_GenerateBatch(t *testing.T) {
-	ctx := context.Background()
-	tempDir := t.TempDir()
-	t.Setenv("POSTGRES_PASSWORD", "super-secret")
-
-	scriptPath := filepath.Join(tempDir, "mock_vanir.py")
-	scriptContent := `#!/usr/bin/env python3
-import argparse, json, os, sys
-if any(k.startswith('POSTGRES_') for k in os.environ):
-    sys.exit('POSTGRES_* env leaked to subprocess')
-parser = argparse.ArgumentParser()
-parser.add_argument('--input', required=True)
-parser.add_argument('--output', required=True)
-parser.add_argument('--git-working-dir', required=True)
-args = parser.parse_args()
-with open(args.input) as f:
-    vulns = json.load(f)
-out = {}
-for v in vulns:
-    out[v['id']] = {'0': [{'id': 'SIG-' + v['id'], 'signature_type': 'Function', 'signature_version': 'v1'}]}
-with open(args.output, 'w') as f:
-    json.dump(out, f)
-`
-	if err := os.WriteFile(scriptPath, []byte(scriptContent), 0600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	gen := NewPythonGenerator("python3", scriptPath)
-	vulns := []*osvschema.Vulnerability{
-		{
-			Id:       "VULN-IPC-1",
-			Modified: timestamppb.New(time.Now()),
-			Affected: []*osvschema.Affected{
-				{Ranges: []*osvschema.Range{{Type: osvschema.Range_GIT, Repo: "https://example.com/repo"}}},
-			},
-		},
-	}
-
-	res, err := gen.GenerateBatch(ctx, vulns, tempDir)
-	if err != nil {
-		t.Fatalf("GenerateBatch failed: %v", err)
-	}
-
-	sigs := res["VULN-IPC-1"][0]
-	if len(sigs) != 1 {
-		t.Fatalf("expected 1 signature, got %d", len(sigs))
-	}
-	if gotID := sigs[0].GetStructValue().GetFields()["id"].GetStringValue(); gotID != "SIG-VULN-IPC-1" {
-		t.Errorf("got signature ID %q, want SIG-VULN-IPC-1", gotID)
 	}
 }

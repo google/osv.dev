@@ -234,6 +234,14 @@ func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) err
 
 		return err
 	}
+	if downloaded.ID != vulnID {
+		logger.ErrorContext(ctx, "gcs_missing: recovered vulnerability ID does not match requested ID",
+			slog.String("expected_id", vulnID),
+			slog.String("actual_id", downloaded.ID),
+			slog.String("source_id", vuln.SourceID))
+
+		return nil
+	}
 
 	msg := taskmsg.NewUpdateMessage(ctx, taskmsg.UpdateParams{
 		Source:         source,
@@ -257,6 +265,7 @@ func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) err
 
 // DownloadedVulnData holds the parsed JSON and source provenance of a recovered vulnerability.
 type DownloadedVulnData struct {
+	ID             string
 	JSON           []byte
 	OriginalSHA256 string
 	GitCommit      string
@@ -357,12 +366,13 @@ func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath strin
 	sum := sha256.Sum256(rawData)
 	originalSHA256 := hex.EncodeToString(sum[:])
 
-	jsonData, err := parseVulnerabilityJSON(rawData, sourceRepo.Extension, vulnPath, sourceRepo.KeyPath)
+	jsonData, parsedID, err := parseVulnerabilityJSON(rawData, sourceRepo.Extension, vulnPath, sourceRepo.KeyPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse vulnerability data for %s:%s: %w", source, vulnPath, err)
 	}
 
 	return &DownloadedVulnData{
+		ID:             parsedID,
 		JSON:           jsonData,
 		OriginalSHA256: originalSHA256,
 		GitCommit:      gitCommit,
@@ -370,7 +380,7 @@ func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath strin
 	}, nil
 }
 
-func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]byte, error) {
+func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]byte, string, error) {
 	data := bytes.ToValidUTF8(raw, []byte("\uFFFD"))
 	if bytes.IndexByte(data, 0) >= 0 {
 		data = bytes.ReplaceAll(data, []byte{0}, []byte("\uFFFD"))
@@ -379,7 +389,7 @@ func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]
 	if ext == ".yaml" || ext == ".yml" || strings.HasSuffix(strings.ToLower(vulnPath), ".yaml") || strings.HasSuffix(strings.ToLower(vulnPath), ".yml") {
 		jsonBytes, err := yaml.ToJSON(data)
 		if err != nil {
-			return nil, fmt.Errorf("failed to convert YAML to JSON: %w", err)
+			return nil, "", fmt.Errorf("failed to convert YAML to JSON: %w", err)
 		}
 		data = jsonBytes
 	}
@@ -387,7 +397,7 @@ func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]
 	if keyPath != "" {
 		res := gjson.GetBytes(data, keyPath)
 		if !res.Exists() {
-			return nil, fmt.Errorf("key path %q not found in data", keyPath)
+			return nil, "", fmt.Errorf("key path %q not found in data", keyPath)
 		}
 		data = []byte(res.Raw)
 	}
@@ -396,10 +406,10 @@ func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]
 	var vulnProto osvschema.Vulnerability
 	unmarshalOptions := protojson.UnmarshalOptions{DiscardUnknown: true}
 	if err := unmarshalOptions.Unmarshal(data, &vulnProto); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal OSV proto: %w", err)
+		return nil, "", fmt.Errorf("failed to unmarshal OSV proto: %w", err)
 	}
 
-	return data, nil
+	return data, vulnProto.GetId(), nil
 }
 
 // HandleGCSGenMismatch handles a generation mismatch when attempting to update a part of a record.

@@ -47,6 +47,7 @@ module "osv_pipeline" {
 
   cluster_location         = "us-west2-b"
   enable_workload_identity = true
+  enable_gke_metadata      = true
 
   postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
@@ -89,7 +90,7 @@ module "osv_api" {
 
   project_id                     = "oss-vdb-test"
   api_url                        = "api.test.osv.dev"
-  esp_version                    = "2.57.2"
+  esp_version                    = "2.57.3"
   frontend_service_account_email = module.osv_test.frontend_service_account_email
   service_account_email          = module.osv_test.frontend_service_account_email
 
@@ -167,6 +168,11 @@ output "postgres_read_pool_private_ip" {
   value       = module.osv_api.read_pool_private_ip_address
 }
 
+output "vanir_sandbox_uri" {
+  description = "HTTPS URI of the untrusted Vanir sandbox Cloud Run service"
+  value       = module.osv_test.vanir_sandbox_uri
+}
+
 variable "deployment_service_account_email" {
   type        = string
   description = "CI/CD deployment service account email."
@@ -189,11 +195,11 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = "~> 8.11.0"
+      version = "~> 8.12.0"
     }
     external = {
       source  = "hashicorp/external"

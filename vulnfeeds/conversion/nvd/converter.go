@@ -219,31 +219,41 @@ func FindRepos(cve models.NVDCVE, vpRepoCache *c.VPRepoCache, repoTagsCache git.
 		vendorProductCombinations[c.VendorProduct{Vendor: CPE.Vendor, Product: CPE.Product}] = true
 	}
 
-	// If there wasn't a repo from the CPE Dictionary, try and derive one from the CVE references.
-	for vendorProductKey := range vendorProductCombinations {
+	vendorProductKeys := slices.Collect(maps.Keys(vendorProductCombinations))
+	slices.SortFunc(vendorProductKeys, func(a, b c.VendorProduct) int {
+		return cmp.Or(
+			cmp.Compare(a.Vendor, b.Vendor),
+			cmp.Compare(a.Product, b.Product),
+		)
+	})
+
+	// First check the CPE Dictionary cache across all vendor/product combinations.
+	for _, vendorProductKey := range vendorProductKeys {
 		if repos, ok := vpRepoCache.Get(vendorProductKey); ok {
 			metrics.AddNotef("Pre-references, derived repos using cache: %v", repos)
-			if len(reposForCVE) == 0 {
-				reposForCVE = repos
-				continue
-			}
 			for _, repo := range repos {
 				if !slices.Contains(reposForCVE, repo) {
 					reposForCVE = append(reposForCVE, repo)
 				}
 			}
 		}
-		if len(reposForCVE) == 0 && len(refs) > 0 {
+	}
+
+	// If there wasn't a repo from the CPE Dictionary, derive from references at most once.
+	if len(reposForCVE) == 0 && len(refs) > 0 {
+		for _, vendorProductKey := range vendorProductKeys {
 			if slices.Contains(c.VendorProductDenyList, vendorProductKey) {
 				continue
 			}
 			repos := c.ReposFromReferences(vpRepoCache, &vendorProductKey, refs, c.RefTagDenyList, repoTagsCache, metrics, httpClient)
 			if len(repos) == 0 {
 				metrics.AddNotef("Failed to derive any repos for %s/%s", vendorProductKey.Vendor, vendorProductKey.Product)
-				continue
+				break
 			}
 			metrics.AddNotef("Derived repos: %v", repos)
 			reposForCVE = append(reposForCVE, repos...)
+
+			break
 		}
 	}
 

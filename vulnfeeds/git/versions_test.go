@@ -501,3 +501,61 @@ func TestValidateAndCanonicalizeLink_Retries(t *testing.T) {
 		t.Errorf("ValidateAndCanonicalizeLink() expected 4 requests (1 initial + 3 retries), got %d", requests)
 	}
 }
+
+func TestFindCanonicalLink_CachesErrors(t *testing.T) {
+	t.Run("Caches 404 errors in memory", func(t *testing.T) {
+		requests := 0
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		defer ts.Close()
+
+		for _, tc := range []struct {
+			name  string
+			cache RepoTagsCache
+		}{
+			{name: "InMemoryRepoTagsCache", cache: &InMemoryRepoTagsCache{}},
+			{name: "LayeredRepoTagsCache", cache: NewLayeredRepoTagsCache(&InMemoryRepoTagsCache{}, 8)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				requests = 0
+				for range 3 {
+					_, err := FindCanonicalLink(ts.URL, ts.Client(), tc.cache)
+					if err == nil {
+						t.Fatalf("expected error, got nil")
+					}
+					if IsRateLimit(err) {
+						t.Errorf("expected non-rate-limit error for 404, got %v", err)
+					}
+				}
+				if requests != 1 {
+					t.Errorf("expected 1 HTTP request, got %d", requests)
+				}
+			})
+		}
+	})
+
+	t.Run("Caches 429 errors and preserves IsRateLimit", func(t *testing.T) {
+		requests := 0
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+			w.WriteHeader(http.StatusTooManyRequests)
+		}))
+		defer ts.Close()
+
+		cache := NewLayeredRepoTagsCache(&InMemoryRepoTagsCache{}, 8)
+		for range 3 {
+			_, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
+			if err == nil {
+				t.Fatalf("expected error, got nil")
+			}
+			if !IsRateLimit(err) {
+				t.Errorf("expected IsRateLimit(err) == true, got false for %v", err)
+			}
+		}
+		if requests != 1 {
+			t.Errorf("expected 1 HTTP request, got %d", requests)
+		}
+	})
+}

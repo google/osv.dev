@@ -259,9 +259,22 @@ func FindCanonicalLink(link string, httpClient *http.Client, cache RepoTagsCache
 		if canonicalLink, ok := cache.GetCanonicalLink(link); ok {
 			return canonicalLink, nil
 		}
+		if errCache, ok := cache.(canonicalLinkErrorCache); ok {
+			if cachedErr := errCache.GetCanonicalLinkError(link); cachedErr != nil {
+				return link, cachedErr
+			}
+		}
 	}
 	canonicalLink, err = ValidateAndCanonicalizeLink(link, httpClient)
 	if err != nil {
+		if errCache, ok := cache.(canonicalLinkErrorCache); ok {
+			var ttl time.Duration
+			if IsRateLimit(err) {
+				ttl = canonicalLinkRateLimitErrorTTL
+			}
+			errCache.SetCanonicalLinkError(link, err, ttl)
+		}
+
 		return link, err
 	}
 	if cache != nil {

@@ -16,6 +16,7 @@
 package git
 
 import (
+	"container/list"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
@@ -47,8 +48,13 @@ import (
 )
 
 const (
-	peeledSuffix = "^{}"
+	peeledSuffix                   = "^{}"
+	defaultL1MaxTagEntries         = 4096
+	canonicalLinkRateLimitErrorTTL = 5 * time.Minute
 )
+
+// Match the likes of "org.apache.sling.i18n-2.0.2" as seen in github.com/apache/sling-org-apache-sling-i18n.
+var javaPackageRegex = regexp.MustCompile(`(?i)^(?:[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+[a-z0-9_])-(.*)$`)
 
 var ErrRateLimit = errors.New("rate limit exceeded")
 
@@ -125,12 +131,30 @@ type RepoTagsCache interface {
 	GetCanonicalLink(repo string) (string, bool)
 }
 
+// canonicalLinkErrorCache is an optional in-process negative cache for failed
+// FindCanonicalLink lookups so dead or rate-limited links are not repeatedly retried.
+type canonicalLinkErrorCache interface {
+	GetCanonicalLinkError(link string) error
+	SetCanonicalLinkError(link string, err error, ttl time.Duration)
+}
+
+type canonicalLinkErrorEntry struct {
+	err       error
+	expiresAt time.Time
+}
+
+type invalidEntry struct {
+	invalid   bool
+	expiresAt time.Time
+}
+
 type InMemoryRepoTagsCache struct {
 	sync.RWMutex
 
-	m             map[string]RepoTagsMap
-	invalid       map[string]bool
-	canonicalLink map[string]string
+	m                   map[string]RepoTagsMap
+	invalid             map[string]bool
+	canonicalLink       map[string]string
+	canonicalLinkErrors map[string]canonicalLinkErrorEntry
 }
 
 func (c *InMemoryRepoTagsCache) Get(repo string) (RepoTagsMap, bool) {
@@ -183,6 +207,7 @@ func (c *InMemoryRepoTagsCache) SetCanonicalLink(repo string, canonicalLink stri
 		c.canonicalLink = make(map[string]string)
 	}
 	c.canonicalLink[repo] = canonicalLink
+	delete(c.canonicalLinkErrors, repo)
 }
 
 func (c *InMemoryRepoTagsCache) GetCanonicalLink(repo string) (string, bool) {
@@ -194,6 +219,39 @@ func (c *InMemoryRepoTagsCache) GetCanonicalLink(repo string) (string, bool) {
 	canonicalLink, ok := c.canonicalLink[repo]
 
 	return canonicalLink, ok
+}
+
+func (c *InMemoryRepoTagsCache) GetCanonicalLinkError(link string) error {
+	c.RLock()
+	defer c.RUnlock()
+	if c.canonicalLinkErrors == nil {
+		return nil
+	}
+	entry, ok := c.canonicalLinkErrors[link]
+	if !ok {
+		return nil
+	}
+	if !entry.expiresAt.IsZero() && !time.Now().Before(entry.expiresAt) {
+		return nil
+	}
+
+	return entry.err
+}
+
+func (c *InMemoryRepoTagsCache) SetCanonicalLinkError(link string, err error, ttl time.Duration) {
+	c.Lock()
+	defer c.Unlock()
+	if c.canonicalLinkErrors == nil {
+		c.canonicalLinkErrors = make(map[string]canonicalLinkErrorEntry)
+	}
+	var expiresAt time.Time
+	if ttl > 0 {
+		expiresAt = time.Now().Add(ttl)
+	}
+	c.canonicalLinkErrors[link] = canonicalLinkErrorEntry{
+		err:       err,
+		expiresAt: expiresAt,
+	}
 }
 
 type RedisRepoTagsCache struct {
@@ -299,6 +357,196 @@ func (c *RedisRepoTagsCache) GetCanonicalLink(repo string) (string, bool) {
 	return val, true
 }
 
+type tagLRUEntry struct {
+	repo string
+	tags RepoTagsMap
+}
+
+// LayeredRepoTagsCache adds a process-local in-memory L1 cache (with bounded LRU
+// eviction for tag maps and positive/negative caching for invalid repo flags) in
+// front of a backing RepoTagsCache such as RedisRepoTagsCache.
+type LayeredRepoTagsCache struct {
+	mu                  sync.Mutex
+	backing             RepoTagsCache
+	maxTagEntries       int
+	tagEntries          map[string]*list.Element
+	tagOrder            *list.List
+	invalid             map[string]invalidEntry
+	canonicalLink       map[string]string
+	canonicalLinkErrors map[string]canonicalLinkErrorEntry
+}
+
+// NewLayeredRepoTagsCache wraps backing with an in-memory L1 cache.
+// If maxTagEntries <= 0, defaultL1MaxTagEntries is used.
+func NewLayeredRepoTagsCache(backing RepoTagsCache, maxTagEntries int) *LayeredRepoTagsCache {
+	if maxTagEntries <= 0 {
+		maxTagEntries = defaultL1MaxTagEntries
+	}
+
+	return &LayeredRepoTagsCache{
+		backing:             backing,
+		maxTagEntries:       maxTagEntries,
+		tagEntries:          make(map[string]*list.Element),
+		tagOrder:            list.New(),
+		invalid:             make(map[string]invalidEntry),
+		canonicalLink:       make(map[string]string),
+		canonicalLinkErrors: make(map[string]canonicalLinkErrorEntry),
+	}
+}
+
+func (c *LayeredRepoTagsCache) putTagLocked(repo string, tags RepoTagsMap) {
+	if elem, ok := c.tagEntries[repo]; ok {
+		elem.Value.(*tagLRUEntry).tags = tags
+		c.tagOrder.MoveToFront(elem)
+
+		return
+	}
+	elem := c.tagOrder.PushFront(&tagLRUEntry{repo: repo, tags: tags})
+	c.tagEntries[repo] = elem
+	for c.tagOrder.Len() > c.maxTagEntries {
+		oldest := c.tagOrder.Back()
+		if oldest == nil {
+			break
+		}
+		c.tagOrder.Remove(oldest)
+		delete(c.tagEntries, oldest.Value.(*tagLRUEntry).repo)
+	}
+}
+
+func (c *LayeredRepoTagsCache) Get(repo string) (RepoTagsMap, bool) {
+	c.mu.Lock()
+	if elem, ok := c.tagEntries[repo]; ok {
+		c.tagOrder.MoveToFront(elem)
+		tags := elem.Value.(*tagLRUEntry).tags
+		c.mu.Unlock()
+
+		return tags, true
+	}
+	c.mu.Unlock()
+
+	tags, ok := c.backing.Get(repo)
+	if !ok {
+		return RepoTagsMap{}, false
+	}
+
+	c.mu.Lock()
+	c.putTagLocked(repo, tags)
+	c.mu.Unlock()
+
+	return tags, true
+}
+
+func (c *LayeredRepoTagsCache) Set(repo string, tags RepoTagsMap) {
+	c.mu.Lock()
+	c.putTagLocked(repo, tags)
+	c.invalid[repo] = invalidEntry{invalid: false}
+	c.mu.Unlock()
+
+	c.backing.Set(repo, tags)
+}
+
+func (c *LayeredRepoTagsCache) SetInvalid(repo string) {
+	c.mu.Lock()
+	c.invalid[repo] = invalidEntry{invalid: true}
+	c.mu.Unlock()
+
+	c.backing.SetInvalid(repo)
+}
+
+func (c *LayeredRepoTagsCache) SetInvalidWithTTL(repo string, ttl time.Duration) {
+	c.mu.Lock()
+	var expiresAt time.Time
+	if ttl > 0 {
+		expiresAt = time.Now().Add(ttl)
+	}
+	c.invalid[repo] = invalidEntry{invalid: true, expiresAt: expiresAt}
+	c.mu.Unlock()
+
+	c.backing.SetInvalidWithTTL(repo, ttl)
+}
+
+func (c *LayeredRepoTagsCache) IsInvalid(repo string) bool {
+	now := time.Now()
+	c.mu.Lock()
+	if entry, ok := c.invalid[repo]; ok {
+		if entry.expiresAt.IsZero() || now.Before(entry.expiresAt) {
+			c.mu.Unlock()
+			return entry.invalid
+		}
+	}
+	c.mu.Unlock()
+
+	isInv := c.backing.IsInvalid(repo)
+
+	c.mu.Lock()
+	existing, exists := c.invalid[repo]
+	expired := exists && !existing.expiresAt.IsZero() && !time.Now().Before(existing.expiresAt)
+	if !exists || expired || (!existing.invalid && isInv) {
+		c.invalid[repo] = invalidEntry{invalid: isInv}
+	}
+	c.mu.Unlock()
+
+	return isInv
+}
+
+func (c *LayeredRepoTagsCache) SetCanonicalLink(repo string, canonicalLink string) {
+	c.mu.Lock()
+	c.canonicalLink[repo] = canonicalLink
+	delete(c.canonicalLinkErrors, repo)
+	c.mu.Unlock()
+
+	c.backing.SetCanonicalLink(repo, canonicalLink)
+}
+
+func (c *LayeredRepoTagsCache) GetCanonicalLink(repo string) (string, bool) {
+	c.mu.Lock()
+	if canonicalLink, ok := c.canonicalLink[repo]; ok {
+		c.mu.Unlock()
+		return canonicalLink, true
+	}
+	c.mu.Unlock()
+
+	canonicalLink, ok := c.backing.GetCanonicalLink(repo)
+	if !ok {
+		return "", false
+	}
+
+	c.mu.Lock()
+	c.canonicalLink[repo] = canonicalLink
+	delete(c.canonicalLinkErrors, repo)
+	c.mu.Unlock()
+
+	return canonicalLink, true
+}
+
+func (c *LayeredRepoTagsCache) GetCanonicalLinkError(link string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.canonicalLinkErrors[link]
+	if !ok {
+		return nil
+	}
+	if !entry.expiresAt.IsZero() && !time.Now().Before(entry.expiresAt) {
+		delete(c.canonicalLinkErrors, link)
+		return nil
+	}
+
+	return entry.err
+}
+
+func (c *LayeredRepoTagsCache) SetCanonicalLinkError(link string, err error, ttl time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var expiresAt time.Time
+	if ttl > 0 {
+		expiresAt = time.Now().Add(ttl)
+	}
+	c.canonicalLinkErrors[link] = canonicalLinkErrorEntry{
+		err:       err,
+		expiresAt: expiresAt,
+	}
+}
+
 func NewRepoTagsCache() RepoTagsCache {
 	redisHost := os.Getenv("REDISHOST")
 	if redisHost != "" {
@@ -311,9 +559,9 @@ func NewRepoTagsCache() RepoTagsCache {
 			Protocol: 2,
 		})
 
-		return &RedisRepoTagsCache{
+		return NewLayeredRepoTagsCache(&RedisRepoTagsCache{
 			redisClient: client,
-		}
+		}, defaultL1MaxTagEntries)
 	}
 
 	return &InMemoryRepoTagsCache{
@@ -535,8 +783,6 @@ func RepoTags(repoURL string, repoTagsCache RepoTagsCache, httpClient *http.Clie
 //
 // finally, it is run through the standard version normalizing treatment
 func normalizeRepoTag(tag string, reponame string) (normalizedTag string, err error) {
-	// Match the likes of "org.apache.sling.i18n-2.0.2" as seen in github.com/apache/sling-org-apache-sling-i18n
-	var javaPackageRegex = regexp.MustCompile(`(?i)^(?:[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+[a-z0-9_])-(.*)$`)
 	// Opportunistically remove parts determined to match the repo name,
 	// to ease particularly difficult to normalize cases like 'openj9-0.38.0'.
 	prenormalizedTag := strings.TrimPrefix(strings.ToLower(tag), reponame)
@@ -547,8 +793,8 @@ func normalizeRepoTag(tag string, reponame string) (normalizedTag string, err er
 			prenormalizedTag = after
 		}
 	}
-	if javaPackageRegex.MatchString(prenormalizedTag) {
-		prenormalizedTag = javaPackageRegex.FindStringSubmatch(prenormalizedTag)[1]
+	if matches := javaPackageRegex.FindStringSubmatch(prenormalizedTag); len(matches) > 1 {
+		prenormalizedTag = matches[1]
 	}
 	prenormalizedTag = strings.TrimPrefix(prenormalizedTag, "-")
 	normalizedTag, err = NormalizeVersion(prenormalizedTag)

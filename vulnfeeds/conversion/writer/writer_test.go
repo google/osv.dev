@@ -416,30 +416,88 @@ func TestUploadMetricsToGCSAsync(t *testing.T) {
 	bucketName := "test-out-bucket"
 	server.CreateBucketWithOpts(fakestorage.CreateBucketOpts{Name: bucketName})
 
-	gcsHelper, err := gcs.InitUploadPool(ctx, 2, bucketName)
-	if err != nil {
-		t.Fatalf("Failed to init upload pool: %v", err)
-	}
-
 	metrics := &models.ConversionMetrics{
-		CVEID: "CVE-2023-9999",
-		CNA:   "nvd",
+		CVEID:   "CVE-2023-9999",
+		CNA:     "nvd",
+		Outcome: models.NoRepos,
 	}
-
-	err = UploadMetricsToGCSAsync(gcsHelper, "nvd-prefix", "CVE-2023-9999", metrics)
-	if err != nil {
-		t.Fatalf("Expected UploadMetricsToGCSAsync to succeed, got %v", err)
-	}
-
-	gcsHelper.CloseAndWait()
 
 	client := server.Client()
 	bkt := client.Bucket(bucketName)
 	objName := "nvd-prefix/CVE-2023-9999.metrics.json"
-	_, err = bkt.Object(objName).Attrs(ctx)
-	if err != nil {
-		t.Fatalf("Expected metrics object %q to exist on GCS, got error: %v", objName, err)
-	}
+
+	var firstGen int64
+	var firstHash string
+
+	t.Run("uploads new metrics with sha256 hash metadata", func(t *testing.T) {
+		gcsHelper, err := gcs.InitUploadPool(ctx, 2, bucketName)
+		if err != nil {
+			t.Fatalf("Failed to init upload pool: %v", err)
+		}
+		if err := UploadMetricsToGCSAsync(gcsHelper, "nvd-prefix", "CVE-2023-9999", metrics); err != nil {
+			t.Fatalf("Expected UploadMetricsToGCSAsync to succeed, got %v", err)
+		}
+		gcsHelper.CloseAndWait()
+
+		attrs, err := bkt.Object(objName).Attrs(ctx)
+		if err != nil {
+			t.Fatalf("Expected metrics object %q to exist on GCS, got error: %v", objName, err)
+		}
+		if attrs.Metadata[hashMetadataKey] == "" {
+			t.Fatalf("Expected %q metadata to be set on metrics object", hashMetadataKey)
+		}
+		firstGen = attrs.Generation
+		firstHash = attrs.Metadata[hashMetadataKey]
+	})
+
+	t.Run("skips upload when metrics are unchanged", func(t *testing.T) {
+		gcsHelper, err := gcs.InitUploadPool(ctx, 2, bucketName)
+		if err != nil {
+			t.Fatalf("Failed to init upload pool: %v", err)
+		}
+		if err := UploadMetricsToGCSAsync(gcsHelper, "nvd-prefix", "CVE-2023-9999", metrics); err != nil {
+			t.Fatalf("Expected UploadMetricsToGCSAsync to succeed, got %v", err)
+		}
+		gcsHelper.CloseAndWait()
+
+		attrs, err := bkt.Object(objName).Attrs(ctx)
+		if err != nil {
+			t.Fatalf("Failed to read metrics object attrs: %v", err)
+		}
+		if attrs.Generation != firstGen {
+			t.Errorf("Expected unchanged metrics upload to be skipped (generation %d), got generation %d", firstGen, attrs.Generation)
+		}
+		if attrs.Metadata[hashMetadataKey] != firstHash {
+			t.Errorf("Expected hash metadata %q to remain unchanged, got %q", firstHash, attrs.Metadata[hashMetadataKey])
+		}
+	})
+
+	t.Run("uploads again when metrics change", func(t *testing.T) {
+		updatedMetrics := &models.ConversionMetrics{
+			CVEID:   "CVE-2023-9999",
+			CNA:     "nvd",
+			Outcome: models.Successful,
+		}
+		gcsHelper, err := gcs.InitUploadPool(ctx, 2, bucketName)
+		if err != nil {
+			t.Fatalf("Failed to init upload pool: %v", err)
+		}
+		if err := UploadMetricsToGCSAsync(gcsHelper, "nvd-prefix", "CVE-2023-9999", updatedMetrics); err != nil {
+			t.Fatalf("Expected UploadMetricsToGCSAsync to succeed, got %v", err)
+		}
+		gcsHelper.CloseAndWait()
+
+		attrs, err := bkt.Object(objName).Attrs(ctx)
+		if err != nil {
+			t.Fatalf("Failed to read updated metrics object attrs: %v", err)
+		}
+		if attrs.Generation == firstGen {
+			t.Errorf("Expected changed metrics to overwrite object, but generation stayed %d", firstGen)
+		}
+		if attrs.Metadata[hashMetadataKey] == "" || attrs.Metadata[hashMetadataKey] == firstHash {
+			t.Errorf("Expected hash metadata to change from %q, got %q", firstHash, attrs.Metadata[hashMetadataKey])
+		}
+	})
 }
 
 func TestHandleWithdrawnDeletions(t *testing.T) {

@@ -129,15 +129,6 @@ module "k8s_cron_alert" {
   notification_channel             = "projects/oss-vdb-test/notificationChannels/14282948683609643269"
 }
 
-# Uncomment after enable_workload_identity = true is applied on oss-vdb (creating
-# osv-monitoring@oss-vdb.iam.gserviceaccount.com): grants production Plutono's
-# gmp-frontend-test sidecar read-only Cloud Monitoring access to oss-vdb-test.
-# resource "google_project_iam_member" "prod_monitoring_sa_viewer" {
-#   project = "oss-vdb-test"
-#   role    = "roles/monitoring.viewer"
-#   member  = "serviceAccount:osv-monitoring@oss-vdb.iam.gserviceaccount.com"
-# }
-
 import {
   to = module.osv_pipeline.google_firestore_database.datastore
   id = "oss-vdb-test/(default)"

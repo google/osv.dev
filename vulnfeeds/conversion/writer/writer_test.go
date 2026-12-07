@@ -560,18 +560,20 @@ func TestPathTraversalRejected(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := writeToDisk(&osvschema.Vulnerability{Id: traversalID}, []byte(`{"id":"pwned"}`), outDir); err == nil {
-			t.Error("expected writeToDisk to fail for traversal ID")
+		for _, badID := range []string{traversalID, "", "..", "sub/CVE-2026-9999"} {
+			if err := writeToDisk(&osvschema.Vulnerability{Id: badID}, []byte(`{"id":"pwned"}`), outDir); err == nil {
+				t.Errorf("expected writeToDisk to fail for ID %q", badID)
+			}
+			if f, err := CreateOSVFile(models.CVEID(badID), outDir); err == nil {
+				f.Close()
+				t.Errorf("expected CreateOSVFile to fail for ID %q", badID)
+			}
+			if f, err := CreateMetricsFile(models.CVEID(badID), outDir); err == nil {
+				f.Close()
+				t.Errorf("expected CreateMetricsFile to fail for ID %q", badID)
+			}
 		}
-		if f, err := CreateOSVFile(models.CVEID(traversalID), outDir); err == nil {
-			f.Close()
-			t.Error("expected CreateOSVFile to fail for traversal ID")
-		}
-		if f, err := CreateMetricsFile(models.CVEID(traversalID), outDir); err == nil {
-			f.Close()
-			t.Error("expected CreateMetricsFile to fail for traversal ID")
-		}
-		DeleteLocalFiles(outDir, []string{traversalID})
+		DeleteLocalFiles(outDir, []string{traversalID, ""})
 
 		if got, err := os.ReadFile(protectedFile); err != nil || !bytes.Equal(got, original) {
 			t.Errorf("protected file modified or missing: got (%s, %v)", got, err)

@@ -44,11 +44,19 @@ var ErrUploadSkipped = errors.New("upload skipped")
 
 var validVulnIDRegex = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
+func validateVulnID(id string) error {
+	if id == "" || id == "." || id == ".." || !validVulnIDRegex.MatchString(id) {
+		return fmt.Errorf("invalid vulnerability ID %q", id)
+	}
+
+	return nil
+}
+
 // safeGCSObjectName constructs a GCS object name from prefix, id, and suffix,
 // ensuring id is a valid single path component.
 func safeGCSObjectName(prefix, id, suffix string) (string, error) {
-	if id == "" || id == "." || id == ".." || !validVulnIDRegex.MatchString(id) {
-		return "", fmt.Errorf("invalid vulnerability ID %q", id)
+	if err := validateVulnID(id); err != nil {
+		return "", err
 	}
 
 	return path.Join(prefix, id+suffix), nil
@@ -66,6 +74,9 @@ func openDirRoot(dir string) (*os.Root, error) {
 // It returns an error if the file could not be written.
 // Writes out withdrawn records regardless of whether they don't already exist.
 func writeToDisk(v *osvschema.Vulnerability, preModifiedBuf []byte, outputPrefix string) error {
+	if err := validateVulnID(v.GetId()); err != nil {
+		return err
+	}
 	root, err := openDirRoot(outputPrefix)
 	if err != nil {
 		return fmt.Errorf("failed to open output directory %s: %w", outputPrefix, err)
@@ -446,6 +457,10 @@ func DeleteLocalFiles(osvOutputPath string, withdrawnIDs []string) {
 	defer root.Close()
 
 	for _, id := range withdrawnIDs {
+		if err := validateVulnID(id); err != nil {
+			logger.Error("Skipping invalid withdrawn vulnerability ID for local deletion", slog.String("id", id), slog.Any("err", err))
+			continue
+		}
 		filename := id + ".json"
 		err := root.Remove(filename)
 		if err == nil {
@@ -556,22 +571,24 @@ func UploadMetricsToGCSAsync(gcsHelper *gcs.Helper, prefix string, cveID models.
 	return nil
 }
 
-func createFileInDir(vulnDir, filename string) (*os.File, error) {
+func createFileInDir(vulnDir, id, suffix string) (*os.File, error) {
+	if err := validateVulnID(id); err != nil {
+		return nil, err
+	}
 	root, err := openDirRoot(vulnDir)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
 
-	return root.Create(filename)
+	return root.Create(id + suffix)
 }
 
 // CreateMetricsFile creates the initial file for the metrics record.
 func CreateMetricsFile(id models.CVEID, vulnDir string) (*os.File, error) {
-	filename := string(id) + ".metrics" + models.Extension
-	f, err := createFileInDir(vulnDir, filename)
+	f, err := createFileInDir(vulnDir, string(id), ".metrics"+models.Extension)
 	if err != nil {
-		logger.Info("Failed to open for writing "+filename, slog.String("cve", string(id)), slog.String("dir", vulnDir), slog.Any("err", err))
+		logger.Info("Failed to open for writing "+string(id)+".metrics"+models.Extension, slog.String("cve", string(id)), slog.String("dir", vulnDir), slog.Any("err", err))
 		return nil, err
 	}
 
@@ -580,10 +597,9 @@ func CreateMetricsFile(id models.CVEID, vulnDir string) (*os.File, error) {
 
 // CreateOSVFile creates the initial file for the OSV record.
 func CreateOSVFile(id models.CVEID, vulnDir string) (*os.File, error) {
-	filename := string(id) + models.Extension
-	f, err := createFileInDir(vulnDir, filename)
+	f, err := createFileInDir(vulnDir, string(id), models.Extension)
 	if err != nil {
-		logger.Info("Failed to open for writing "+filename, slog.String("cve", string(id)), slog.String("dir", vulnDir), slog.Any("err", err))
+		logger.Info("Failed to open for writing "+string(id)+models.Extension, slog.String("cve", string(id)), slog.String("dir", vulnDir), slog.Any("err", err))
 		return nil, err
 	}
 

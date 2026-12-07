@@ -525,3 +525,103 @@ func TestDeleteLocalFiles(t *testing.T) {
 		t.Errorf("Expected %s to remain, got err: %v", keepPath, err)
 	}
 }
+
+func TestSafeGCSObjectName(t *testing.T) {
+	if got, err := safeGCSObjectName("cve5/", "CVE-2026-1234", ".json"); err != nil || got != "cve5/CVE-2026-1234.json" {
+		t.Errorf("safeGCSObjectName with prefix = (%q, %v), want (%q, nil)", got, err, "cve5/CVE-2026-1234.json")
+	}
+	if got, err := safeGCSObjectName("", "CVE-2026-1234", ".json"); err != nil || got != "CVE-2026-1234.json" {
+		t.Errorf("safeGCSObjectName empty prefix = (%q, %v), want (%q, nil)", got, err, "CVE-2026-1234.json")
+	}
+	for _, badID := range []string{"", ".", "..", "../osv-output-overrides/CVE-2026-1234", "a/b", `..\evil`} {
+		if _, err := safeGCSObjectName("cve5", badID, ".json"); err == nil {
+			t.Errorf("safeGCSObjectName(cve5, %q) expected error, got nil", badID)
+		}
+	}
+}
+
+func TestPathTraversalRejected(t *testing.T) {
+	traversalID := "../osv-output-overrides/CVE-2026-9999"
+
+	t.Run("local file operations", func(t *testing.T) {
+		parentDir := t.TempDir()
+		outDir := filepath.Join(parentDir, "cve5")
+		overridesDir := filepath.Join(parentDir, "osv-output-overrides")
+		if err := os.MkdirAll(outDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(overridesDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+
+		protectedFile := filepath.Join(overridesDir, "CVE-2026-9999.json")
+		original := []byte(`{"id":"CVE-2026-9999","summary":"original"}`)
+		if err := os.WriteFile(protectedFile, original, 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := writeToDisk(&osvschema.Vulnerability{Id: traversalID}, []byte(`{"id":"pwned"}`), outDir); err == nil {
+			t.Error("expected writeToDisk to fail for traversal ID")
+		}
+		if f, err := CreateOSVFile(models.CVEID(traversalID), outDir); err == nil {
+			f.Close()
+			t.Error("expected CreateOSVFile to fail for traversal ID")
+		}
+		if f, err := CreateMetricsFile(models.CVEID(traversalID), outDir); err == nil {
+			f.Close()
+			t.Error("expected CreateMetricsFile to fail for traversal ID")
+		}
+		DeleteLocalFiles(outDir, []string{traversalID})
+
+		if got, err := os.ReadFile(protectedFile); err != nil || !bytes.Equal(got, original) {
+			t.Errorf("protected file modified or missing: got (%s, %v)", got, err)
+		}
+	})
+
+	t.Run("GCS operations", func(t *testing.T) {
+		server, err := fakestorage.NewServerWithOptions(fakestorage.Options{Scheme: "http"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer server.Stop()
+		t.Setenv("STORAGE_EMULATOR_HOST", server.URL())
+
+		ctx := context.Background()
+		bucketName := "cve-osv-conversion"
+		server.CreateBucketWithOpts(fakestorage.CreateBucketOpts{Name: bucketName})
+		bkt := server.Client().Bucket(bucketName)
+
+		gcsHelper, err := gcs.InitUploadPool(ctx, 1, bucketName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer gcsHelper.CloseAndWait()
+
+		v := &osvschema.Vulnerability{Id: traversalID}
+		metrics := &models.ConversionMetrics{CVEID: models.CVEID(traversalID)}
+
+		if err := UploadVulnToGCS(ctx, bkt, "cve5", v); err == nil {
+			t.Error("expected UploadVulnToGCS to reject traversal ID")
+		}
+		if err := UploadVulnIfChanged(ctx, bkt, "cve5", v); err == nil {
+			t.Error("expected UploadVulnIfChanged to reject traversal ID")
+		}
+		if err := UploadVulnIfChangedAsync(gcsHelper, "cve5", v); err == nil {
+			t.Error("expected UploadVulnIfChangedAsync to reject traversal ID")
+		}
+		if err := UploadMetricsToGCS(ctx, bkt, "cve5", models.CVEID(traversalID), metrics); err == nil {
+			t.Error("expected UploadMetricsToGCS to reject traversal ID")
+		}
+		if err := UploadMetricsToGCSAsync(gcsHelper, "cve5", models.CVEID(traversalID), metrics); err == nil {
+			t.Error("expected UploadMetricsToGCSAsync to reject traversal ID")
+		}
+		if _, _, err := handleOverride(ctx, v, bkt); err == nil {
+			t.Error("expected handleOverride to reject traversal ID")
+		}
+		gcsHelper.CloseAndWait()
+
+		if _, err := bkt.Object("osv-output-overrides/CVE-2026-9999.json").Attrs(ctx); !errors.Is(err, storage.ErrObjectNotExist) {
+			t.Errorf("expected osv-output-overrides/CVE-2026-9999.json not to exist, got: %v", err)
+		}
+	})
+}

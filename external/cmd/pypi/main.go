@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/google/osv.dev/external/pypi"
@@ -36,6 +37,25 @@ import (
 const (
 	extension = ".yaml"
 )
+
+var (
+	validCVEIDRegex         = regexp.MustCompile(`^CVE-\d{4}-\d+$`)
+	validPathComponentRegex = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+)
+
+func safeJoinChild(baseDir, elem string) (string, error) {
+	if elem == "" || elem == "." || elem == ".." || !validPathComponentRegex.MatchString(elem) {
+		return "", fmt.Errorf("invalid path component %q", elem)
+	}
+	cleanBase := filepath.Clean(baseDir)
+	targetPath := filepath.Join(cleanBase, elem)
+	rel, err := filepath.Rel(cleanBase, targetPath)
+	if err != nil || !filepath.IsLocal(rel) || strings.ContainsRune(rel, filepath.Separator) {
+		return "", fmt.Errorf("path %q escapes base directory %q", targetPath, baseDir)
+	}
+
+	return targetPath, nil
+}
 
 func loadExisting(vulnsDir string) (map[string]bool, error) {
 	ids := map[string]bool{}
@@ -141,6 +161,10 @@ func main() {
 	}
 
 	for _, cve := range parsed.Vulnerabilities {
+		if !validCVEIDRegex.MatchString(string(cve.CVE.ID)) {
+			logger.Warn("Skipping CVE with invalid ID", slog.String("cve", string(cve.CVE.ID)))
+			continue
+		}
 		if falsePositives.CheckID(string(cve.CVE.ID)) {
 			logger.Info("Skipping as a false positive", slog.String("cve", string(cve.CVE.ID)))
 			continue
@@ -179,13 +203,21 @@ func main() {
 				continue
 			}
 
-			pkgDir := filepath.Join(*outDir, pkg)
+			pkgDir, err := safeJoinChild(*outDir, pkg)
+			if err != nil {
+				logger.Warn("Skipping package with invalid path component", slog.String("cve", string(cve.CVE.ID)), slog.String("package", pkg), slog.Any("err", err))
+				continue
+			}
 			err = os.MkdirAll(pkgDir, 0755)
 			if err != nil {
 				logger.Fatal("Failed to create dir", slog.Any("err", err))
 			}
 
-			vulnPath := filepath.Join(pkgDir, v.Id+extension)
+			vulnPath, err := safeJoinChild(pkgDir, v.Id+extension)
+			if err != nil {
+				logger.Warn("Skipping vulnerability with invalid output path", slog.String("cve", string(cve.CVE.ID)), slog.String("id", v.Id), slog.Any("err", err))
+				continue
+			}
 			if _, err := os.Stat(vulnPath); err == nil {
 				logger.Info("Skipping as it already exists", slog.String("path", vulnPath))
 				continue
@@ -208,10 +240,9 @@ func main() {
 
 			// If there are notes that require human intervention, write them to the end of the YAML.
 			if len(metrics.Notes) > 0 {
-				notesPath := filepath.Join(pkgDir, v.Id+".notes")
 				_, err = f.WriteString("\n# <Vulnfeeds Notes>\n# " + strings.Join(metrics.Notes, "\n# "))
 				if err != nil {
-					logger.Panic("Failed to write", slog.String("path", notesPath), slog.Any("err", err))
+					logger.Panic("Failed to write", slog.String("path", vulnPath), slog.Any("err", err))
 				}
 			}
 		}

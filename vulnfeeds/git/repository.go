@@ -86,7 +86,11 @@ func IsRateLimit(err error) bool {
 		strings.Contains(errStr, "status 500") ||
 		strings.Contains(errStr, "status 502") ||
 		strings.Contains(errStr, "status 503") ||
-		strings.Contains(errStr, "status 504")
+		strings.Contains(errStr, "status 504") ||
+		strings.Contains(errStr, "response: 500") ||
+		strings.Contains(errStr, "response: 502") ||
+		strings.Contains(errStr, "response: 503") ||
+		strings.Contains(errStr, "response: 504")
 }
 
 // A GitTag holds a Git tag and corresponding commit hash.
@@ -125,8 +129,66 @@ type RepoTagsCache interface {
 	GetCanonicalLink(repo string) (string, bool)
 }
 
+// canonicalLinkErrorCache is an optional in-process negative cache for failed
+// FindCanonicalLink lookups so dead or rate-limited links are not repeatedly retried.
+type canonicalLinkErrorCache interface {
+	GetCanonicalLinkError(link string) error
+	SetCanonicalLinkError(link string, err error, ttl time.Duration)
+}
+
+type canonicalLinkErrorEntry struct {
+	err       error
+	expiresAt time.Time
+}
+
+type canonicalLinkErrorStore struct {
+	mu     sync.Mutex
+	errors map[string]canonicalLinkErrorEntry
+}
+
+func (s *canonicalLinkErrorStore) GetCanonicalLinkError(link string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.errors == nil {
+		return nil
+	}
+	entry, ok := s.errors[link]
+	if !ok {
+		return nil
+	}
+	if !entry.expiresAt.IsZero() && !time.Now().Before(entry.expiresAt) {
+		delete(s.errors, link)
+		return nil
+	}
+
+	return entry.err
+}
+
+func (s *canonicalLinkErrorStore) SetCanonicalLinkError(link string, err error, ttl time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.errors == nil {
+		s.errors = make(map[string]canonicalLinkErrorEntry)
+	}
+	var expiresAt time.Time
+	if ttl > 0 {
+		expiresAt = time.Now().Add(ttl)
+	}
+	s.errors[link] = canonicalLinkErrorEntry{
+		err:       err,
+		expiresAt: expiresAt,
+	}
+}
+
+func (s *canonicalLinkErrorStore) clearCanonicalLinkError(link string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.errors, link)
+}
+
 type InMemoryRepoTagsCache struct {
 	sync.RWMutex
+	canonicalLinkErrorStore
 
 	m             map[string]RepoTagsMap
 	invalid       map[string]bool
@@ -178,11 +240,12 @@ func (c *InMemoryRepoTagsCache) IsInvalid(repo string) bool {
 
 func (c *InMemoryRepoTagsCache) SetCanonicalLink(repo string, canonicalLink string) {
 	c.Lock()
-	defer c.Unlock()
 	if c.canonicalLink == nil {
 		c.canonicalLink = make(map[string]string)
 	}
 	c.canonicalLink[repo] = canonicalLink
+	c.Unlock()
+	c.clearCanonicalLinkError(repo)
 }
 
 func (c *InMemoryRepoTagsCache) GetCanonicalLink(repo string) (string, bool) {
@@ -197,6 +260,8 @@ func (c *InMemoryRepoTagsCache) GetCanonicalLink(repo string) (string, bool) {
 }
 
 type RedisRepoTagsCache struct {
+	canonicalLinkErrorStore
+
 	redisClient *redis.Client
 }
 
@@ -272,6 +337,8 @@ func (c *RedisRepoTagsCache) IsInvalid(repo string) bool {
 }
 
 func (c *RedisRepoTagsCache) SetCanonicalLink(repo string, canonicalLink string) {
+	c.clearCanonicalLinkError(repo)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 	defer cancel()
 

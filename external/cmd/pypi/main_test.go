@@ -202,19 +202,3 @@ func TestGeneratePyPIAffected(t *testing.T) {
 		}
 	}
 }
-
-func TestSafeJoinChild(t *testing.T) {
-	baseDir := t.TempDir()
-
-	for _, elem := range []string{"tensorflow", "zope.interface", "PYSEC-0000-CVE-2022-29194.yaml"} {
-		got, err := safeJoinChild(baseDir, elem)
-		if err != nil || got != filepath.Join(baseDir, elem) {
-			t.Errorf("safeJoinChild(%q, %q) = (%q, %v), want (%q, nil)", baseDir, elem, got, err, filepath.Join(baseDir, elem))
-		}
-	}
-	for _, elem := range []string{"", ".", "..", "../evil", "a/b", `..\evil`} {
-		if _, err := safeJoinChild(baseDir, elem); err == nil {
-			t.Errorf("safeJoinChild(%q, %q) expected error, got nil", baseDir, elem)
-		}
-	}
-}

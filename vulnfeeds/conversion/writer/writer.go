@@ -13,9 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
-	"path/filepath"
 	"regexp"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -46,61 +44,37 @@ var ErrUploadSkipped = errors.New("upload skipped")
 
 var validVulnIDRegex = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// ValidateVulnID checks that a vulnerability ID is safe to use as a single
-// filename or GCS object path component.
-func ValidateVulnID(id string) error {
-	if id == "" || id == "." || id == ".." || !validVulnIDRegex.MatchString(id) {
-		return fmt.Errorf("invalid vulnerability ID %q", id)
-	}
-
-	return nil
-}
-
 // safeGCSObjectName constructs a GCS object name from prefix, id, and suffix,
-// ensuring id is a valid single path component and stays within prefix.
+// ensuring id is a valid single path component.
 func safeGCSObjectName(prefix, id, suffix string) (string, error) {
-	if err := ValidateVulnID(id); err != nil {
-		return "", err
-	}
-	cleanPrefix := strings.Trim(path.Clean(prefix), "/")
-	if prefix == "" || cleanPrefix == "" || cleanPrefix == "." {
-		return id + suffix, nil
-	}
-	objName := path.Join(cleanPrefix, id+suffix)
-	if !strings.HasPrefix(objName, cleanPrefix+"/") {
-		return "", fmt.Errorf("GCS object name %q escapes prefix %q", objName, cleanPrefix)
+	if id == "" || id == "." || id == ".." || !validVulnIDRegex.MatchString(id) {
+		return "", fmt.Errorf("invalid vulnerability ID %q", id)
 	}
 
-	return objName, nil
+	return path.Join(prefix, id+suffix), nil
 }
 
-// SafeLocalFilePath constructs a local filesystem path from baseDir, id, and suffix,
-// ensuring id is a valid single path component and stays within baseDir.
-func SafeLocalFilePath(baseDir, id, suffix string) (string, error) {
-	if err := ValidateVulnID(id); err != nil {
-		return "", err
-	}
-	cleanBase := filepath.Clean(baseDir)
-	targetPath := filepath.Join(cleanBase, id+suffix)
-	rel, err := filepath.Rel(cleanBase, targetPath)
-	if err != nil || !filepath.IsLocal(rel) || strings.ContainsRune(rel, filepath.Separator) {
-		return "", fmt.Errorf("path %q escapes base directory %q", targetPath, baseDir)
+func openDirRoot(dir string) (*os.Root, error) {
+	if dir == "" {
+		dir = "."
 	}
 
-	return targetPath, nil
+	return os.OpenRoot(dir)
 }
 
 // writeToDisk writes the vulnerability to a local file.
 // It returns an error if the file could not be written.
 // Writes out withdrawn records regardless of whether they don't already exist.
 func writeToDisk(v *osvschema.Vulnerability, preModifiedBuf []byte, outputPrefix string) error {
-	filePath, err := SafeLocalFilePath(outputPrefix, v.GetId(), ".json")
+	root, err := openDirRoot(outputPrefix)
 	if err != nil {
-		return fmt.Errorf("failed to construct OSV file path: %w", err)
+		return fmt.Errorf("failed to open output directory %s: %w", outputPrefix, err)
 	}
-	err = os.WriteFile(filePath, preModifiedBuf, 0600)
-	if err != nil {
-		return fmt.Errorf("failed to write OSV file at %s: %w", filePath, err)
+	defer root.Close()
+
+	filename := v.GetId() + ".json"
+	if err := root.WriteFile(filename, preModifiedBuf, 0600); err != nil {
+		return fmt.Errorf("failed to write OSV file %s in %s: %w", filename, outputPrefix, err)
 	}
 
 	return nil
@@ -464,19 +438,22 @@ func HandleWithdrawnDeletions(ctx context.Context, outBkt, overridesBkt *storage
 
 // DeleteLocalFiles removes files in osvOutputPath matching any ID in withdrawnIDs.
 func DeleteLocalFiles(osvOutputPath string, withdrawnIDs []string) {
+	root, err := openDirRoot(osvOutputPath)
+	if err != nil {
+		logger.Error("Failed to open local output directory for deletion", slog.String("path", osvOutputPath), slog.Any("err", err))
+		return
+	}
+	defer root.Close()
+
 	for _, id := range withdrawnIDs {
-		filePath, err := SafeLocalFilePath(osvOutputPath, id, ".json")
-		if err != nil {
-			logger.Error("Skipping invalid withdrawn vulnerability ID for local deletion", slog.String("id", id), slog.Any("err", err))
-			continue
-		}
-		err = os.Remove(filePath)
+		filename := id + ".json"
+		err := root.Remove(filename)
 		if err == nil {
-			logger.Info("Deleted local withdrawn file", slog.String("path", filePath))
+			logger.Info("Deleted local withdrawn file", slog.String("file", filename))
 			continue
 		}
 		if !errors.Is(err, os.ErrNotExist) {
-			logger.Error("Failed to delete local withdrawn file", slog.String("path", filePath), slog.Any("err", err))
+			logger.Error("Failed to delete local withdrawn file", slog.String("file", filename), slog.Any("err", err))
 		}
 	}
 }
@@ -579,16 +556,22 @@ func UploadMetricsToGCSAsync(gcsHelper *gcs.Helper, prefix string, cveID models.
 	return nil
 }
 
-// CreateMetricsFile creates the initial file for the metrics record.
-func CreateMetricsFile(id models.CVEID, vulnDir string) (*os.File, error) {
-	metricsFile, err := SafeLocalFilePath(vulnDir, string(id), ".metrics"+models.Extension)
+func createFileInDir(vulnDir, filename string) (*os.File, error) {
+	root, err := openDirRoot(vulnDir)
 	if err != nil {
-		logger.Error("Invalid CVE ID for metrics file", slog.String("cve", string(id)), slog.Any("err", err))
 		return nil, err
 	}
-	f, err := os.Create(metricsFile)
+	defer root.Close()
+
+	return root.Create(filename)
+}
+
+// CreateMetricsFile creates the initial file for the metrics record.
+func CreateMetricsFile(id models.CVEID, vulnDir string) (*os.File, error) {
+	filename := string(id) + ".metrics" + models.Extension
+	f, err := createFileInDir(vulnDir, filename)
 	if err != nil {
-		logger.Info("Failed to open for writing "+metricsFile, slog.String("cve", string(id)), slog.String("path", metricsFile), slog.Any("err", err))
+		logger.Info("Failed to open for writing "+filename, slog.String("cve", string(id)), slog.String("dir", vulnDir), slog.Any("err", err))
 		return nil, err
 	}
 
@@ -597,15 +580,10 @@ func CreateMetricsFile(id models.CVEID, vulnDir string) (*os.File, error) {
 
 // CreateOSVFile creates the initial file for the OSV record.
 func CreateOSVFile(id models.CVEID, vulnDir string) (*os.File, error) {
-	outputFile, err := SafeLocalFilePath(vulnDir, string(id), models.Extension)
+	filename := string(id) + models.Extension
+	f, err := createFileInDir(vulnDir, filename)
 	if err != nil {
-		logger.Error("Invalid CVE ID for OSV file", slog.String("cve", string(id)), slog.Any("err", err))
-		return nil, err
-	}
-
-	f, err := os.Create(outputFile)
-	if err != nil {
-		logger.Info("Failed to open for writing "+outputFile, slog.String("cve", string(id)), slog.String("path", outputFile), slog.Any("err", err))
+		logger.Info("Failed to open for writing "+filename, slog.String("cve", string(id)), slog.String("dir", vulnDir), slog.Any("err", err))
 		return nil, err
 	}
 

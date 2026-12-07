@@ -18,4 +18,5 @@ configMapGenerator:
   - data-quality-drift.json=dashboards/data-quality-drift.json
   - cve-feed-conversions.json=dashboards/cve-feed-conversions.json
   - api-serving-analytics.json=dashboards/api-serving-analytics.json
+  - gitter-recoverer-deep-dive.json=dashboards/gitter-recoverer-deep-dive.json
   - cronjobs-storage-capacity.json=dashboards/cronjobs-storage-capacity.json

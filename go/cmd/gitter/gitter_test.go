@@ -5,11 +5,17 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 	pb "github.com/google/osv.dev/go/internal/gitter/pb/repository"
+	"github.com/google/osv.dev/go/internal/metrics"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -984,5 +990,62 @@ func TestCommitDiffsHandler(t *testing.T) {
 				tt.verifyResp(t, resp)
 			}
 		})
+	}
+}
+
+func scrapeGitterMetrics(t *testing.T) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	rec := httptest.NewRecorder()
+	promhttp.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 from /metrics, got %d", rec.Code)
+	}
+
+	return rec.Body.String()
+}
+
+func metricSampleValue(t *testing.T, body, metricPrefix string) float64 {
+	t.Helper()
+	for line := range strings.SplitSeq(body, "\n") {
+		if valStr, ok := strings.CutPrefix(line, metricPrefix+" "); ok {
+			val, err := strconv.ParseFloat(strings.TrimSpace(valStr), 64)
+			if err != nil {
+				t.Fatalf("failed to parse value for %q from line %q: %v", metricPrefix, line, err)
+			}
+
+			return val
+		}
+	}
+
+	return 0
+}
+
+func TestUpdateDiskMetrics(t *testing.T) {
+	tmpDir := t.TempDir()
+	storeDir := filepath.Join(tmpDir, gitStoreFileName)
+	for _, repo := range []string{"repo-a", "repo-b"} {
+		if err := os.MkdirAll(filepath.Join(storeDir, repo), 0o755); err != nil {
+			t.Fatalf("failed to create repo dir: %v", err)
+		}
+	}
+	// Regular files in the git-store directory should not be counted as cached repos.
+	if err := os.WriteFile(filepath.Join(storeDir, "not-a-repo.tmp"), []byte("x"), 0o600); err != nil {
+		t.Fatalf("failed to write temp file: %v", err)
+	}
+
+	beforeBody := scrapeGitterMetrics(t)
+	beforeBucket := metricSampleValue(t, beforeBody, `osv_gitter_commit_range_size_commits_bucket{operation="/commit-diffs",le="10"}`)
+
+	updateDiskMetrics(tmpDir)
+	metrics.RecordGitterCommitRangeSize("/commit-diffs", 7)
+
+	afterBody := scrapeGitterMetrics(t)
+	if !strings.Contains(afterBody, "osv_gitter_repos_cached 2") {
+		t.Errorf("expected metrics output to contain %q, got:\n%s", "osv_gitter_repos_cached 2", afterBody)
+	}
+	afterBucket := metricSampleValue(t, afterBody, `osv_gitter_commit_range_size_commits_bucket{operation="/commit-diffs",le="10"}`)
+	if afterBucket != beforeBucket+1 {
+		t.Errorf("expected /commit-diffs le=10 bucket to increment from %v to %v, got %v", beforeBucket, beforeBucket+1, afterBucket)
 	}
 }

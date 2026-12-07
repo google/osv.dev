@@ -1032,7 +1032,7 @@ func (r *Repository) GetLocalTags(ctx context.Context) (map[string]SHA1, error) 
 
 // GetRemoteTags uses git ls-remote to get tags from remote git repository
 func (r *Repository) GetRemoteTags(ctx context.Context) (map[string]SHA1, error) {
-	cmd := prepareCmd(ctx, "", []string{"GIT_TERMINAL_PROMPT=0"}, "git", "ls-remote", "--tags", "--quiet", "--", r.URL)
+	cmd := prepareCmd(ctx, "", gitNetworkEnv(), "git", "ls-remote", "--tags", "--quiet", "--", r.URL)
 
 	return r.runAndParseTags(ctx, cmd)
 }
@@ -1059,10 +1059,14 @@ type CommitDiff struct {
 
 // resolveCommit resolves a branch or (abbreviated) commit SHA to its raw 20-byte SHA-1.
 func (r *Repository) resolveCommit(ctx context.Context, ref string) (string, error) {
-	if strings.TrimSpace(ref) == "" {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
 		return "", errors.New("ref cannot be empty")
 	}
-	out, err := runCmd(ctx, r.repoPath, nil, "git", "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	if strings.HasPrefix(ref, "-") {
+		return "", fmt.Errorf("invalid ref %q: cannot start with '-'", ref)
+	}
+	out, err := runCmd(ctx, r.repoPath, nil, "git", "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("failed to run git rev-parse on %q: %w", ref, err)
 	}
@@ -1291,10 +1295,14 @@ func (r *Repository) ListCommits(ctx context.Context, targetBranch, lastSyncedCo
 			// No new commits exist, return early.
 			return resolvedBranch, toCommit, []*CommitDiff{}, nil
 		}
-		// Validates last synced commit is an ancestor of the target HEAD commit
-		_, err := runCmd(ctx, r.repoPath, nil, "git", "merge-base", "--is-ancestor", lastSyncedCommit, toCommit)
+		// Resolve lastSyncedCommit to a verified SHA before passing to git merge-base.
+		resolvedFrom, err := r.resolveCommit(ctx, lastSyncedCommit)
 		if err == nil {
-			fromCommit = lastSyncedCommit
+			// Validates last synced commit is an ancestor of the target HEAD commit
+			_, err = runCmd(ctx, r.repoPath, nil, "git", "merge-base", "--is-ancestor", resolvedFrom, toCommit)
+		}
+		if err == nil {
+			fromCommit = resolvedFrom
 		} else {
 			// Fall back to last sync time
 			if lastSyncedTime.IsZero() {

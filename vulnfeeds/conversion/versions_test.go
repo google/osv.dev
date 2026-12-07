@@ -1,10 +1,13 @@
 package conversion
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"reflect"
 	"slices"
@@ -1197,7 +1200,7 @@ func TestCommit(t *testing.T) {
 			if time.Now().Before(tt.disableExpiryDate) {
 				t.Skipf("test %q has been skipped due to known outage and will be reenabled on %s.", tt.name, tt.disableExpiryDate)
 			}
-			got, gotTag, gotSource, err := Commit(tt.args.u, r.GetDefaultClient())
+			got, gotTag, gotSource, err := Commit(tt.args.u, r.GetDefaultClient(), nil)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Commit() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -1872,4 +1875,115 @@ func TestExtractVersionsFromText(t *testing.T) {
 			}
 		})
 	}
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestExtractGitCommit_TagCacheRedirectAndRateLimit(t *testing.T) {
+	const commitSHA = "abcdef1234567890abcdef1234567890abcdef12"
+	hashBytes, err := hex.DecodeString(commitSHA)
+	if err != nil {
+		t.Fatalf("failed to decode hex: %v", err)
+	}
+
+	var queriedRepos []string
+	var gitterStatus int
+	gitterServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/tags" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		queriedRepos = append(queriedRepos, r.URL.Query().Get("url"))
+		if gitterStatus != 0 {
+			w.WriteHeader(gitterStatus)
+			return
+		}
+		resp := git.GitterTagsResponse{
+			Tags: []git.GitterRef{{
+				Label: "v1.0.0",
+				Hash:  base64.StdEncoding.EncodeToString(hashBytes),
+			}},
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	defer gitterServer.Close()
+	t.Setenv("GITTER_HOST", gitterServer.URL)
+
+	var headURLs []string
+	mockClient := &http.Client{
+		Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host == "github.com" {
+				headURLs = append(headURLs, req.Method+" "+req.URL.String())
+				if req.URL.String() == "https://github.com/org/old-repo/releases/tag/v1.0.0" {
+					return &http.Response{
+						StatusCode: http.StatusMovedPermanently,
+						Header:     http.Header{"Location": []string{"https://github.com/org/new-repo/releases/tag/v1.0.0"}},
+						Body:       http.NoBody,
+						Request:    req,
+					}, nil
+				}
+
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       http.NoBody,
+					Request:    req,
+				}, nil
+			}
+
+			return http.DefaultTransport.RoundTrip(req)
+		}),
+	}
+
+	t.Run("uses RepoTagsCache without calling gitter", func(t *testing.T) {
+		queriedRepos = nil
+		gitterStatus = http.StatusInternalServerError
+		cache := git.NewRepoTagsCache()
+		cache.SetCanonicalLink("https://github.com/org/old-repo", "https://github.com/org/new-repo")
+		cache.Set("https://github.com/org/new-repo", git.RepoTagsMap{
+			NormalizedTag: map[string]git.NormalizedTag{
+				"1-2-3": {OriginalTag: "v1.2.3", Commit: commitSHA, MatchesVersionText: true},
+			},
+		})
+
+		commit, tag, source, err := Commit("https://github.com/org/old-repo/releases/tag/v1.2.3", http.DefaultClient, cache)
+		if err != nil {
+			t.Fatalf("Commit() unexpected error: %v", err)
+		}
+		if commit != commitSHA || tag != "v1.2.3" || source != models.VersionSourceRefsTag {
+			t.Errorf("Commit() = (%q, %q, %v), want (%q, %q, %v)", commit, tag, source, commitSHA, "v1.2.3", models.VersionSourceRefsTag)
+		}
+		if len(queriedRepos) != 0 {
+			t.Errorf("expected 0 gitter calls on cache hit, got %v", queriedRepos)
+		}
+	})
+
+	t.Run("canonicalizes redirecting tag URL before querying tags", func(t *testing.T) {
+		queriedRepos = nil
+		headURLs = nil
+		gitterStatus = 0
+		commit, repo, tag, source, err := ExtractGitCommit("https://github.com/org/old-repo/releases/tag/v1.0.0", mockClient, 0, &git.InMemoryRepoTagsCache{})
+		if err != nil {
+			t.Fatalf("ExtractGitCommit() unexpected error: %v", err)
+		}
+		if commit != commitSHA || repo != "https://github.com/org/new-repo" || tag != "v1.0.0" || source != models.VersionSourceRefsTag {
+			t.Errorf("ExtractGitCommit() = (%q, %q, %q, %v)", commit, repo, tag, source)
+		}
+		if diff := cmp.Diff([]string{"https://github.com/org/new-repo"}, queriedRepos); diff != "" {
+			t.Errorf("queriedRepos mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("propagates gitter 429 rate limit through ExtractCommitsFromRefs", func(t *testing.T) {
+		queriedRepos = nil
+		gitterStatus = http.StatusTooManyRequests
+		_, err := ExtractCommitsFromRefs([]models.Reference{{URL: "https://github.com/org/repo/releases/tag/v2.5.4"}}, mockClient, &git.InMemoryRepoTagsCache{})
+		if err == nil || !git.IsRateLimit(err) {
+			t.Errorf("ExtractCommitsFromRefs() err = %v, want IsRateLimit == true", err)
+		}
+	})
 }

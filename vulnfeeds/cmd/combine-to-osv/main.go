@@ -864,8 +864,14 @@ func cleanLastAffectedIfFixedExists(r *osvschema.Range) {
 	r.Events = cleanEvents
 }
 
-// isReferencesOnly checks if the range 'source' field is only "REFERENCES"
-// or ["REFERENCES"], either in extracted_events or at the top level.
+func isReferenceSource(s string) bool {
+	return s == string(models.VersionSourceRefs) ||
+		s == string(models.VersionSourceRefsCommit) ||
+		s == string(models.VersionSourceRefsTag)
+}
+
+// isReferencesOnly checks if the range 'source' field only contains reference sources
+// ("REFERENCES", "REFERENCES_COMMIT", or "REFERENCES_TAG"), either in extracted_events or at the top level.
 func isReferencesOnly(r *osvschema.Range) bool {
 	if r.GetDatabaseSpecific() == nil {
 		return false
@@ -888,7 +894,7 @@ func isReferencesOnly(r *osvschema.Range) bool {
 				}
 				groupFields := groupS.GetFields()
 				sourceVal, ok := groupFields["source"]
-				if !ok || sourceVal.GetStringValue() != "REFERENCES" {
+				if !ok || !isReferenceSource(sourceVal.GetStringValue()) {
 					allRefs = false
 					break
 				}
@@ -903,12 +909,12 @@ func isReferencesOnly(r *osvschema.Range) bool {
 	if !ok {
 		return false
 	}
-	if val.GetStringValue() == "REFERENCES" {
+	if isReferenceSource(val.GetStringValue()) {
 		return true
 	}
 	if listVal := val.GetListValue(); listVal != nil {
 		values := listVal.GetValues()
-		if len(values) == 1 && values[0].GetStringValue() == "REFERENCES" {
+		if len(values) == 1 && isReferenceSource(values[0].GetStringValue()) {
 			return true
 		}
 	}

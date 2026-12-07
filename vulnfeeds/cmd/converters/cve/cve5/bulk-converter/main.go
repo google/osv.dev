@@ -229,7 +229,11 @@ func worker(wg *sync.WaitGroup, jobs <-chan string, gcsHelper *gcs.Helper, outDi
 				successfulConversionsCount.Add(1)
 			}
 			if !metrics.Outcome.ShouldEmit(rejectFailed) {
-				logger.Info("Rejecting failed OSV record", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()))
+				if metrics.Outcome == models.Error {
+					logger.Error("Skipping OSV upload due to conversion error", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()), slog.Any("notes", metrics.Notes))
+				} else {
+					logger.Info("Rejecting failed OSV record", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()))
+				}
 			} else {
 				if metrics.Outcome == models.Rejected {
 					logger.Info("Queueing withdrawn OSV record for "+string(cveID), slog.String("cve", string(cveID)))
@@ -284,7 +288,11 @@ func worker(wg *sync.WaitGroup, jobs <-chan string, gcsHelper *gcs.Helper, outDi
 					successfulConversionsCount.Add(1)
 				}
 				if !metrics.Outcome.ShouldEmit(rejectFailed) {
-					logger.Info("Rejecting failed OSV record", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()))
+					if metrics.Outcome == models.Error {
+						logger.Error("Skipping OSV output due to conversion error", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()), slog.Any("notes", metrics.Notes))
+					} else {
+						logger.Info("Rejecting failed OSV record", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()))
+					}
 					osvFile.Close()
 					os.Remove(osvFile.Name())
 				} else {

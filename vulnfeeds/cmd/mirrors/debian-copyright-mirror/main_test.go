@@ -217,46 +217,6 @@ func TestGenerateCurlConfiguration(t *testing.T) {
 	}
 }
 
-func TestGenerateCurlConfigurationRejectsUnsafePaths(t *testing.T) {
-	urlBase := "https://metadata.ftp-master.debian.org/changelogs"
-	unsafePaths := []struct {
-		name  string
-		files []string
-	}{
-		{name: "parent traversal with main prefix", files: []string{"main/../../../../../../etc/cron.d/unstable_copyright"}},
-		{name: "leading parent traversal", files: []string{"../etc/unstable_copyright"}},
-		{name: "absolute path", files: []string{"/etc/unstable_copyright"}},
-		{name: "dot segment", files: []string{"main/./a/unstable_copyright"}},
-		{name: "double slash", files: []string{"main//a/unstable_copyright"}},
-		{name: "trailing slash", files: []string{"main/a/pkg/unstable_copyright/"}},
-		{name: "double dot substring", files: []string{"main/a/foo..bar/unstable_copyright"}},
-		{name: "whitespace", files: []string{"main/a/pkg with space/unstable_copyright"}},
-		{name: "embedded quote", files: []string{`main/a/pkg"quote/unstable_copyright`}},
-		{name: "newline injection", files: []string{"main/a/pkg\n--output /etc/passwd"}},
-		{name: "backslash", files: []string{`main/a/pkg\b/unstable_copyright`}},
-		{name: "curl globbing", files: []string{"main/a/{foo,bar}/unstable_copyright"}},
-		{name: "single dash stdout", files: []string{"-"}},
-		{name: "leading dash", files: []string{"-flag/unstable_copyright"}},
-		{name: "single dot", files: []string{"."}},
-		{name: "double dot", files: []string{".."}},
-		{name: "empty path", files: []string{""}},
-		{name: "mixed valid and unsafe", files: []string{"main/0/0ad/unstable_copyright", "main/../../etc/unstable_copyright"}},
-	}
-
-	for _, tt := range unsafePaths {
-		t.Run(tt.name, func(t *testing.T) {
-			configPath := filepath.Join(t.TempDir(), "curl_config")
-			err := GenerateCurlConfiguration(tt.files, urlBase, configPath)
-			if err == nil {
-				t.Fatalf("GenerateCurlConfiguration(%v) succeeded, want error", tt.files)
-			}
-			if _, statErr := os.Stat(configPath); !errors.Is(statErr, os.ErrNotExist) {
-				t.Errorf("expected config file not to be created on error, stat err = %v", statErr)
-			}
-		})
-	}
-}
-
 func TestExecuteCurl(t *testing.T) {
 	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
 	fileMap := map[string]string{

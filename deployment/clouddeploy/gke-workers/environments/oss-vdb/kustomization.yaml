@@ -1,13 +1,7 @@
 resources:
 - ../../base
 - service-accounts.yaml
-# Uncomment once out-of-band prerequisites in oss-vdb are provisioned:
-#   1. Applied Terraform in `deployment/terraform/environments/oss-vdb` (enables `iap.googleapis.com` and reserves `grafana-ingress-ip`)
-#   2. K8s Secret `grafana-iap-oauth` in `default` namespace (IAP OAuth client + IAP accessor IAM)
-#   3. DNS `A` record for `monitoring.osv.dev` pointing to `grafana-ingress-ip`
-#   (Recommended: also enable `enable_gke_metadata = true` in `deployment/terraform/environments/oss-vdb/main.tf`
-#    so Plutono runs with read-only `osv-monitoring` Workload Identity instead of the node's `osv-worker` SA.)
-# - monitoring
+- monitoring
 patches:
 - path: workers.yaml
 - path: workers-cves.yaml

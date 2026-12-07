@@ -11,9 +11,8 @@ dashboards query them through a GMP frontend.
 >   Included from [`environments/oss-vdb-test/kustomization.yaml`](../../environments/oss-vdb-test/kustomization.yaml)
 >   and served at `https://monitoring.test.osv.dev`.
 > - [`environments/oss-vdb/monitoring/`](../../environments/oss-vdb/monitoring/kustomization.yaml):
->   Production overlay for `https://monitoring.osv.dev` (commented out in
->   [`environments/oss-vdb/kustomization.yaml`](../../environments/oss-vdb/kustomization.yaml)
->   until out-of-band IAP/IP/DNS prerequisites are applied).
+>   Included from [`environments/oss-vdb/kustomization.yaml`](../../environments/oss-vdb/kustomization.yaml)
+>   and served at `https://monitoring.osv.dev`.
 > - Pod scraping (`PodMonitoring`) lives separately in
 >   [`base/extra/worker_pod_monitoring.yaml`](../extra/worker_pod_monitoring.yaml), so GMP scrapes
 >   metrics in both `oss-vdb-test` and `oss-vdb` while `private` remains untouched.

@@ -181,7 +181,7 @@ func (s *sandboxServer) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		slog.String("vuln_id", meta.ID),
 		slog.Int64("seq", n))
 
-	sigs, err := s.executeRequest(ctx, n, uid, meta.ID, &req)
+	sigsRawMsg, err := s.executeRequest(ctx, n, uid, meta.ID, &req)
 	if err != nil {
 		logger.ErrorContext(ctx, "Sandbox execution failed",
 			slog.String("vuln_id", meta.ID),
@@ -200,10 +200,11 @@ func (s *sandboxServer) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	logger.InfoContext(ctx, "Generated Vanir signatures",
 		slog.String("vuln_id", meta.ID),
 		slog.Int64("seq", n),
-		slog.Bool("has_signatures", len(sigs) > 2),
+		// sigsRawMsg is the raw JSON bytes, so checking > len('{}')
+		slog.Bool("has_signatures", len(sigsRawMsg) > 2),
 		slog.Duration("duration", time.Since(start)))
 
-	respBytes, err := json.Marshal(GenerateResponse{Signatures: sigs})
+	respBytes, err := json.Marshal(GenerateResponse{Signatures: sigsRawMsg})
 	if err != nil {
 		http.Error(w, fmt.Sprintf("failed to marshal response: %v", err), http.StatusInternalServerError)
 		return

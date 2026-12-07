@@ -19,9 +19,11 @@ package shared
 import (
 	"archive/tar"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"cloud.google.com/go/storage"
 )
@@ -43,8 +45,11 @@ func CopyFromBucket(ctx context.Context, bucketHdl *storage.BucketHandle, name s
 	obj := bucketHdl.Object(name + TarExt)
 	r, err := obj.NewReader(ctx)
 	if err != nil {
+		_ = os.RemoveAll(tmpDir)
 		return "", err
 	}
+	defer r.Close()
+	cleanDest := filepath.Clean(tmpDir)
 	tarRdr := tar.NewReader(r)
 	for {
 		hdr, err := tarRdr.Next()
@@ -52,18 +57,36 @@ func CopyFromBucket(ctx context.Context, bucketHdl *storage.BucketHandle, name s
 			break
 		}
 		if err != nil {
+			_ = os.RemoveAll(tmpDir)
 			return "", err
+		}
+
+		if hdr.Typeflag == tar.TypeDir {
+			continue
+		}
+		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
+			_ = os.RemoveAll(tmpDir)
+			return "", fmt.Errorf("unsupported tar entry type %q for %q", hdr.Typeflag, hdr.Name)
+		}
+
+		path := filepath.Join(cleanDest, hdr.Name)
+		rel, err := filepath.Rel(cleanDest, path)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			_ = os.RemoveAll(tmpDir)
+			return "", fmt.Errorf("invalid tar entry path: %q", hdr.Name)
 		}
 
 		buf, err := io.ReadAll(tarRdr)
 		if err != nil {
+			_ = os.RemoveAll(tmpDir)
 			return "", err
 		}
-		path := filepath.Clean(filepath.Join(tmpDir, hdr.Name))
 		if err := os.MkdirAll(filepath.Dir(path), 0760); err != nil {
+			_ = os.RemoveAll(tmpDir)
 			return "", err
 		}
 		if err := os.WriteFile(path, buf, 0660); err != nil {
+			_ = os.RemoveAll(tmpDir)
 			return "", err
 		}
 	}

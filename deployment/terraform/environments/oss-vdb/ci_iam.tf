@@ -228,6 +228,41 @@ resource "google_project_iam_member" "pypa_triage_roles" {
   member  = "serviceAccount:${google_service_account.pypa_triage.email}"
 }
 
+# Least-privilege replacements for roles/editor on deployment@oss-vdb in oss-vdb.
+# Covers build-and-stage.yaml (build queue listing, GCR pushes, Cloud Deploy release creation),
+# deploy-prod.yaml (release promotion, image tagging, Cloud Build tarball download), and
+# sync-source-repo / sync-repo-allowlist (Datastore config syncs).
+resource "google_project_iam_member" "deployment_ci_roles" {
+  for_each = toset([
+    "roles/clouddeploy.releaser",
+    "roles/cloudbuild.builds.viewer",
+  ])
+
+  project = "oss-vdb"
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.deployment_service.email}"
+}
+
+resource "google_project_iam_member" "deployment_datastore_user" {
+  project = "oss-vdb"
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.deployment_service.email}"
+
+  condition {
+    title       = "Database Isolation"
+    description = "Restricts deployment SA config-sync writes to the default Datastore database."
+    expression  = "resource.name == '${module.osv_pipeline.datastore_database_id}'"
+  }
+}
+
+# Cloud Deploy calls iam.serviceAccounts.actAs on deployment@oss-vdb itself when invoking
+# render/deploy Cloud Build jobs using deployment@oss-vdb as the execution service account.
+resource "google_service_account_iam_member" "deployment_self_act_as" {
+  service_account_id = google_service_account.deployment_service.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deployment_service.email}"
+}
+
 # ---------------------------------------------------------------------------
 # Resource-Level IAM Bindings (Artifact Registry, Secret Manager, GCS)
 # ---------------------------------------------------------------------------
@@ -251,6 +286,14 @@ resource "google_artifact_registry_repository_iam_member" "pr_ci_runner_gcr_read
   repository = "gcr.io"
   role       = "roles/artifactregistry.reader"
   member     = "serviceAccount:${google_service_account.pr_ci_runner.email}"
+}
+
+resource "google_artifact_registry_repository_iam_member" "deployment_gcr_writer" {
+  project    = "oss-vdb"
+  location   = "us"
+  repository = "gcr.io"
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.deployment_service.email}"
 }
 
 resource "google_secret_manager_secret_iam_member" "pypi_publisher_secret_access" {
@@ -282,4 +325,46 @@ resource "google_storage_bucket_iam_member" "terraform_plan_tfstate_viewer" {
     description = "Allows terraform-plan SA to read only oss-vdb and oss-vdb-test Terraform state, blocking access to private-osv and superosv state."
     expression  = "resource.name.startsWith(\"projects/_/buckets/oss-vdb-tf/objects/oss-vdb/\") || resource.name.startsWith(\"projects/_/buckets/oss-vdb-tf/objects/oss-vdb-test/\")"
   }
+}
+
+# Cloud Deploy staging & per-pipeline artifact buckets used by deployment@oss-vdb.
+# legacyBucketReader provides storage.buckets.get (checked by `gcloud deploy releases create`);
+# objectAdmin provides object read/write/delete without bucket IAM or bucket deletion rights.
+locals {
+  deployment_clouddeploy_buckets = toset([
+    "us-central1.deploy-artifacts.oss-vdb.appspot.com", # Default Cloud Deploy staging bucket
+    "10a5ea01cd1a4f659b201a3fd34327dd_clouddeploy",     # osv-website pipeline
+    "412de0d7a45248b6a9453f552cc8fbd5_clouddeploy",     # gke-workers pipeline
+    "8155813da176404e966a9eb57ac95478_clouddeploy",     # oss-fuzz-workers pipeline
+    "e31333ee39a44a448a98045271f68c44_clouddeploy",     # osv-api pipeline
+    "ff809157786545d9ae898726b4a37005_clouddeploy",     # gke-indexer pipeline
+  ])
+}
+
+resource "google_storage_bucket_iam_member" "deployment_clouddeploy_object_admin" {
+  for_each = local.deployment_clouddeploy_buckets
+
+  bucket = each.value
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.deployment_service.email}"
+}
+
+resource "google_storage_bucket_iam_member" "deployment_clouddeploy_bucket_reader" {
+  for_each = local.deployment_clouddeploy_buckets
+
+  bucket = each.value
+  role   = "roles/storage.legacyBucketReader"
+  member = "serviceAccount:${google_service_account.deployment_service.email}"
+}
+
+# Allow deployment@oss-vdb to download source tarballs submitted by deployment/deploy.sh.
+resource "google_storage_bucket_iam_member" "deployment_cloudbuild_source_reader" {
+  for_each = toset([
+    "roles/storage.objectViewer",
+    "roles/storage.legacyBucketReader",
+  ])
+
+  bucket = "oss-vdb_cloudbuild"
+  role   = each.value
+  member = "serviceAccount:${google_service_account.deployment_service.email}"
 }

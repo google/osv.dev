@@ -71,9 +71,12 @@ flowchart LR
     `Cloud Monitoring` (`defaultProject: oss-vdb`).
   - [`configmaps/grafana_dashboards_prov.yaml`](configmaps/grafana_dashboards_prov.yaml) loads
     every JSON file in `/etc/plutono/dashboards`, polling every 10s, with `editable: false`.
-  - [`kustomization.yaml`](kustomization.yaml) generates the `grafana-dashboards` ConfigMap from
-    `dashboards/*.json` with `disableNameSuffixHash: true`. Dashboard changes therefore sync in
-    place without restarting the pod.
+  - [`kustomization.yaml`](kustomization.yaml) generates one `grafana-dashboard-*` ConfigMap per
+    file in `dashboards/*.json` with `disableNameSuffixHash: true`, mounted together into
+    `/etc/plutono/dashboards` via a `projected` volume in
+    [`grafana_deployment.yaml`](grafana_deployment.yaml). Splitting per dashboard keeps each
+    ConfigMap well under Kubernetes's 256 KiB `metadata.annotations` limit during client-side
+    `kubectl apply`, while dashboard changes continue to sync in place without restarting the pod.
 
 ## Adding a new metric
 
@@ -130,10 +133,11 @@ flowchart LR
    - **Keep `uid` stable.** `home.json` links to the other dashboards by `/d/<uid>`.
    - Reference the datasource as `GMP (Prometheus)`, which is how the existing panels refer to it.
    - Don't commit local-only changes such as `editable` or an `id`.
-4. **To add a new dashboard file**, also add it to the `configMapGenerator` list in
-   [`kustomization.yaml`](kustomization.yaml). Otherwise, it won't be deployed. The home page's
-   dashboard list updates automatically, but the "Where Should I Start?" table in `home.json`
-   is written by hand.
+4. **To add a new dashboard file**, add a `grafana-dashboard-<name>` entry to `configMapGenerator`
+   in [`kustomization.yaml`](kustomization.yaml) **and** add it to the `dashboards` `projected`
+   volume in [`grafana_deployment.yaml`](grafana_deployment.yaml). Otherwise, it won't be deployed.
+   The home page's dashboard list updates automatically, but the "Where Should I Start?" table in
+   `home.json` is written by hand.
 5. **Validate**: Run `kubectl kustomize deployment/clouddeploy/gke-workers/environments/oss-vdb-test`,
    `kubectl kustomize deployment/clouddeploy/gke-workers/environments/oss-vdb`, and
    `kubectl kustomize deployment/clouddeploy/gke-workers/environments/oss-vdb/monitoring`,

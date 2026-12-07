@@ -163,6 +163,12 @@ module "k8s_cron_alert" {
   notification_channel             = "projects/oss-vdb/notificationChannels/17648103713296264012"
 }
 
+# Monitoring (Plutono / GMP) static Ingress IP for monitoring.osv.dev
+resource "google_compute_global_address" "grafana_ingress_ip" {
+  project = "oss-vdb"
+  name    = "grafana-ingress-ip"
+}
+
 import {
   to = module.osv_pipeline.google_firestore_database.datastore
   id = "oss-vdb/(default)"
@@ -206,6 +212,11 @@ output "postgres_read_pool_private_ip" {
 output "vanir_sandbox_uri" {
   description = "HTTPS URI of the untrusted Vanir sandbox Cloud Run service"
   value       = module.osv.vanir_sandbox_uri
+}
+
+output "grafana_ingress_ip" {
+  description = "Global static IP address reserved for monitoring.osv.dev Ingress"
+  value       = google_compute_global_address.grafana_ingress_ip.address
 }
 
 terraform {

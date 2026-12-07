@@ -114,7 +114,8 @@ module "oss_fuzz" {
   oss_fuzz_export_bucket       = "oss-fuzz-osv-vulns"
 }
 
-# Production CI/CD deployment service account
+# Production CI/CD deployment service account (least-privilege bindings live in ci_iam.tf,
+# modules/osv_pipeline/iam.tf, modules/osv/frontend_iam.tf, and modules/oss_fuzz/iam.tf).
 resource "google_service_account" "deployment_service" {
   project      = "oss-vdb"
   account_id   = "deployment"
@@ -123,12 +124,6 @@ resource "google_service_account" "deployment_service" {
   lifecycle {
     prevent_destroy = true
   }
-}
-
-resource "google_project_iam_member" "deployment_service" {
-  project = "oss-vdb"
-  role    = "roles/editor"
-  member  = "serviceAccount:${google_service_account.deployment_service.email}"
 }
 
 # Cloud Router and NAT in us-central1 for private OSS-Fuzz workers cluster
@@ -166,6 +161,12 @@ module "k8s_cron_alert" {
   cronjob_name                     = each.value.metadata.name
   cronjob_expected_latency_minutes = lookup(each.value.metadata.labels, "cronLastSuccessfulTimeMins", null)
   notification_channel             = "projects/oss-vdb/notificationChannels/17648103713296264012"
+}
+
+# Monitoring (Plutono / GMP) static Ingress IP for monitoring.osv.dev
+resource "google_compute_global_address" "grafana_ingress_ip" {
+  project = "oss-vdb"
+  name    = "grafana-ingress-ip"
 }
 
 import {
@@ -211,6 +212,11 @@ output "postgres_read_pool_private_ip" {
 output "vanir_sandbox_uri" {
   description = "HTTPS URI of the untrusted Vanir sandbox Cloud Run service"
   value       = module.osv.vanir_sandbox_uri
+}
+
+output "grafana_ingress_ip" {
+  description = "Global static IP address reserved for monitoring.osv.dev Ingress"
+  value       = google_compute_global_address.grafana_ingress_ip.address
 }
 
 terraform {

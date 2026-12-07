@@ -116,7 +116,23 @@ spec:
         configMap:
           name: grafana-dashboards-prov
       - name: dashboards
-        configMap:
-          name: grafana-dashboards
+        projected:
+          sources:
+          - configMap:
+              name: grafana-dashboard-home
+          - configMap:
+              name: grafana-dashboard-executive-overview
+          - configMap:
+              name: grafana-dashboard-pipeline-ingestion-ops
+          - configMap:
+              name: grafana-dashboard-data-quality-drift
+          - configMap:
+              name: grafana-dashboard-cve-feed-conversions
+          - configMap:
+              name: grafana-dashboard-api-serving-analytics
+          - configMap:
+              name: grafana-dashboard-gitter-recoverer-deep-dive
+          - configMap:
+              name: grafana-dashboard-cronjobs-storage-capacity
       - name: storage
         emptyDir: {}

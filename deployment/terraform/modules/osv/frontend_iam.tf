@@ -65,10 +65,20 @@ resource "google_service_account_iam_member" "frontend_deployer_act_as" {
   member             = each.value
 }
 
+moved {
+  from = google_project_iam_member.deployment_run_admin
+  to   = google_project_iam_member.deployment_run_developer
+}
+
 # Cloud Deploy permissions to roll out osv-website and osv-api Cloud Run revisions
-resource "google_project_iam_member" "deployment_run_admin" {
+# (roles/run.developer omits run.services.setIamPolicy / run.jobs.setIamPolicy).
+resource "google_project_iam_member" "deployment_run_developer" {
   count   = var.deployment_service_account_email != "" ? 1 : 0
   project = var.project_id
-  role    = "roles/run.admin"
+  role    = "roles/run.developer"
   member  = "serviceAccount:${var.deployment_service_account_email}"
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }

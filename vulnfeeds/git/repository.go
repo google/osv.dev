@@ -50,6 +50,9 @@ const (
 	peeledSuffix = "^{}"
 )
 
+// Match the likes of "org.apache.sling.i18n-2.0.2" as seen in github.com/apache/sling-org-apache-sling-i18n.
+var javaPackageRegex = regexp.MustCompile(`(?i)^(?:[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+[a-z0-9_])-(.*)$`)
+
 var ErrRateLimit = errors.New("rate limit exceeded")
 
 // IsRateLimit checks if the error represents an HTTP 429 Rate Limit / Too Many Requests error
@@ -535,8 +538,6 @@ func RepoTags(repoURL string, repoTagsCache RepoTagsCache, httpClient *http.Clie
 //
 // finally, it is run through the standard version normalizing treatment
 func normalizeRepoTag(tag string, reponame string) (normalizedTag string, err error) {
-	// Match the likes of "org.apache.sling.i18n-2.0.2" as seen in github.com/apache/sling-org-apache-sling-i18n
-	var javaPackageRegex = regexp.MustCompile(`(?i)^(?:[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+[a-z0-9_])-(.*)$`)
 	// Opportunistically remove parts determined to match the repo name,
 	// to ease particularly difficult to normalize cases like 'openj9-0.38.0'.
 	prenormalizedTag := strings.TrimPrefix(strings.ToLower(tag), reponame)
@@ -547,8 +548,8 @@ func normalizeRepoTag(tag string, reponame string) (normalizedTag string, err er
 			prenormalizedTag = after
 		}
 	}
-	if javaPackageRegex.MatchString(prenormalizedTag) {
-		prenormalizedTag = javaPackageRegex.FindStringSubmatch(prenormalizedTag)[1]
+	if matches := javaPackageRegex.FindStringSubmatch(prenormalizedTag); len(matches) > 1 {
+		prenormalizedTag = matches[1]
 	}
 	prenormalizedTag = strings.TrimPrefix(prenormalizedTag, "-")
 	normalizedTag, err = NormalizeVersion(prenormalizedTag)

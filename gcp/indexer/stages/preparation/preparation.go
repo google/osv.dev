@@ -24,7 +24,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"cloud.google.com/go/pubsub/v2"
@@ -257,7 +256,8 @@ func (s *Stage) cloneGitRepo(ctx context.Context, name, address string) (*git.Re
 	}
 
 	repo, err := git.PlainClone(tmpDir, false, &git.CloneOptions{
-		URL: address,
+		URL:        address,
+		NoCheckout: true,
 	})
 	if err != nil {
 		return nil, tmpDir, fmt.Errorf("failed to clone repository for %s: %v", name, err)
@@ -290,7 +290,10 @@ func (s *Stage) updateGitRepo(ctx context.Context, name string) (*git.Repository
 func (r *Stage) copyToBucket(ctx context.Context, dir, name string) error {
 	var filePaths []string
 	if err := filepath.Walk(dir, func(path string, info fs.FileInfo, err error) error {
-		if info.IsDir() {
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
 			return nil
 		}
 		filePaths = append(filePaths, path)
@@ -306,12 +309,16 @@ func (r *Stage) copyToBucket(ctx context.Context, dir, name string) error {
 	defer tarW.Close()
 
 	for _, p := range filePaths {
+		relPath, err := filepath.Rel(dir, p)
+		if err != nil {
+			return fmt.Errorf("failed to compute relative path for %s in %s: %v", p, name, err)
+		}
 		buf, err := os.ReadFile(p)
 		if err != nil {
 			return fmt.Errorf("failed to read file %s for %s: %v", p, name, err)
 		}
 		if err := tarW.WriteHeader(&tar.Header{
-			Name: strings.ReplaceAll(p, dir, ""),
+			Name: filepath.ToSlash(relPath),
 			Mode: 0660,
 			Size: int64(len(buf)),
 		}); err != nil {

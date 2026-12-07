@@ -8,14 +8,35 @@ resources:
 
 generatorOptions:
   disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: osv-monitoring
 
+# One ConfigMap per dashboard so client-side `kubectl apply`
+# (kubectl.kubernetes.io/last-applied-configuration) stays well under
+# Kubernetes's 262,144-byte metadata.annotations limit.
 configMapGenerator:
-- name: grafana-dashboards
+- name: grafana-dashboard-home
   files:
   - home.json=dashboards/home.json
+- name: grafana-dashboard-executive-overview
+  files:
   - executive-overview.json=dashboards/executive-overview.json
+- name: grafana-dashboard-pipeline-ingestion-ops
+  files:
   - pipeline-ingestion-ops.json=dashboards/pipeline-ingestion-ops.json
+- name: grafana-dashboard-data-quality-drift
+  files:
   - data-quality-drift.json=dashboards/data-quality-drift.json
+- name: grafana-dashboard-cve-feed-conversions
+  files:
   - cve-feed-conversions.json=dashboards/cve-feed-conversions.json
+- name: grafana-dashboard-api-serving-analytics
+  files:
   - api-serving-analytics.json=dashboards/api-serving-analytics.json
+- name: grafana-dashboard-gitter-recoverer-deep-dive
+  files:
+  - gitter-recoverer-deep-dive.json=dashboards/gitter-recoverer-deep-dive.json
+- name: grafana-dashboard-cronjobs-storage-capacity
+  files:
   - cronjobs-storage-capacity.json=dashboards/cronjobs-storage-capacity.json

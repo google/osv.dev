@@ -24,6 +24,9 @@ func TestMetricsRecording(t *testing.T) {
 	metrics.RecordRecovererTask("gcs_missing", metrics.TaskStatusSuccess)
 	metrics.RecordGitterCommitsScanned(42)
 	metrics.RecordGitterDataError(metrics.GitterErrorBadHash)
+	metrics.RecordGitterDataError(metrics.GitterErrorFetch)
+	metrics.GitterReposCached.Set(12)
+	metrics.RecordGitterCommitRangeSize("/affected-commits", 42)
 
 	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 	rec := httptest.NewRecorder()
@@ -53,6 +56,9 @@ func TestMetricsRecording(t *testing.T) {
 		`osv_recoverer_processed_records_total{reason="gcs_missing",status="success"}`,
 		`osv_gitter_commits_scanned_total`,
 		`osv_gitter_data_errors_total{error_type="bad_hash"}`,
+		`osv_gitter_data_errors_total{error_type="fetch_error"}`,
+		`osv_gitter_repos_cached 12`,
+		`osv_gitter_commit_range_size_commits_bucket{operation="/affected-commits",le="50"} 1`,
 	}
 
 	for _, exp := range expectedStrings {

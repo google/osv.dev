@@ -362,8 +362,9 @@ func TestValidRepo(t *testing.T) {
 		{
 			description: "Valid repository with a git:// protocol URL",
 			// Note: git:// protocol cannot go through go-vcr - this will connect to internet
-			repoURL:        "git://git.gnupg.org/gnupg.git",
-			expectedResult: true,
+			repoURL:           "git://git.gnupg.org/gnupg.git",
+			expectedResult:    true,
+			disableExpiryDate: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
 		},
 		{
 			description:    "Invalid repository",

@@ -127,15 +127,28 @@ func (s *RelationsStore) GetUpstreamHierarchy(ctx context.Context, id string) (*
 	return nil, fmt.Errorf("failed to unmarshal upstream hierarchy JSON: %w", err)
 }
 
+const (
+	// maxDownstreamGroups caps the number of UpstreamGroup entities fetched when
+	// building a downstream hierarchy for a single vulnerability.
+	maxDownstreamGroups = 20_000
+	// maxDownstreamReductionChecks caps inner-loop transitive-reduction lookups
+	// to bound CPU time on pathological dense downstream graphs.
+	maxDownstreamReductionChecks = 5_000_000
+)
+
 func (s *RelationsStore) GetDownstreamHierarchy(ctx context.Context, id string) (*models.Hierarchy, error) {
 	var groups []UpstreamGroup
-	q := datastore.NewQuery("UpstreamGroup").FilterField("upstream_ids", "=", id)
+	q := datastore.NewQuery("UpstreamGroup").FilterField("upstream_ids", "=", id).Limit(maxDownstreamGroups + 1)
 	_, err := s.client.GetAll(ctx, q, &groups)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query downstream groups: %w", err)
 	}
 	if len(groups) == 0 {
 		return nil, models.ErrNotFound
+	}
+	if len(groups) > maxDownstreamGroups {
+		logger.WarnContext(ctx, "downstream groups truncated at limit", slog.String("id", id), slog.Int("limit", maxDownstreamGroups))
+		groups = groups[:maxDownstreamGroups]
 	}
 
 	downstreams := make(map[string][]string, len(groups))
@@ -243,31 +256,60 @@ func ComputeDownstreamHierarchy(targetID string, downstreams map[string][]string
 	downstreamMap := make(map[string][]string)
 	hasIntermediateParent := make(map[string]bool)
 
-	// Find direct (parent -> child) relationships via transitive reduction.
-	for parent := range downstreams {
-		for child, upstreams := range downstreams {
-			if parent == child {
+	// Index only upstream IDs that belong to this downstream set (excluding self-loops)
+	// so transitive reduction inspects in-neighbors in O(1) instead of scanning all nodes.
+	upstreamSets := make(map[string]map[string]struct{})
+	for child, upstreams := range downstreams {
+		var set map[string]struct{}
+		for _, u := range upstreams {
+			if u == child {
 				continue
 			}
-			// Check if 'parent' is upstream of 'child'
-			if slices.Contains(upstreams, parent) {
-				hasIntermediateParent[child] = true
+			if _, ok := downstreams[u]; !ok {
+				continue
+			}
+			if set == nil {
+				set = make(map[string]struct{})
+			}
+			set[u] = struct{}{}
+		}
+		if len(set) > 0 {
+			upstreamSets[child] = set
+		}
+	}
 
-				// Check if there is an intermediate node 'm' between parent and child
-				isDirect := true
-				for m, mUpstreams := range downstreams {
-					if m == parent || m == child {
-						continue
-					}
-					if slices.Contains(mUpstreams, parent) && slices.Contains(upstreams, m) {
-						isDirect = false
-						break
-					}
-				}
+	checks := 0
+	// Find direct (parent -> child) relationships via transitive reduction.
+	for child, parents := range upstreamSets {
+		hasIntermediateParent[child] = true
 
-				if isDirect {
-					downstreamMap[parent] = append(downstreamMap[parent], child)
+		// Only parents that themselves have an upstream inside downstreams can act
+		// as an intermediate node m between another parent and child.
+		var intermediates []string
+		for m := range parents {
+			if len(upstreamSets[m]) > 0 {
+				intermediates = append(intermediates, m)
+			}
+		}
+
+		for parent := range parents {
+			isDirect := true
+			for _, m := range intermediates {
+				if m == parent {
+					continue
 				}
+				checks++
+				if checks > maxDownstreamReductionChecks {
+					return nil, fmt.Errorf("downstream hierarchy for %s exceeds transitive reduction limit", targetID)
+				}
+				if _, ok := upstreamSets[m][parent]; ok {
+					isDirect = false
+					break
+				}
+			}
+
+			if isDirect {
+				downstreamMap[parent] = append(downstreamMap[parent], child)
 			}
 		}
 	}

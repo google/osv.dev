@@ -3,6 +3,7 @@ package datastore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -411,6 +412,26 @@ func TestComputeDownstreamHierarchy(t *testing.T) {
 			wantErr: nil,
 		},
 		{
+			name:     "Diamond downstream DAG",
+			targetID: "ROOT-1",
+			downstreams: map[string][]string{
+				"TOP":   {"ROOT-1"},
+				"LEFT":  {"ROOT-1", "TOP"},
+				"RIGHT": {"ROOT-1", "TOP"},
+				"BOT":   {"ROOT-1", "TOP", "LEFT", "RIGHT"},
+			},
+			want: &models.Hierarchy{
+				Roots: []string{"TOP"},
+				Graph: map[string][]string{
+					"TOP":    {"LEFT", "RIGHT"},
+					"LEFT":   {"BOT"},
+					"RIGHT":  {"BOT"},
+					"ROOT-1": {"TOP"},
+				},
+			},
+			wantErr: nil,
+		},
+		{
 			name:     "Cycle detected",
 			targetID: "ROOT-1",
 			downstreams: map[string][]string{
@@ -440,6 +461,47 @@ func TestComputeDownstreamHierarchy(t *testing.T) {
 				t.Errorf("ComputeDownstreamHierarchy() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestComputeDownstreamHierarchy_LargeFlat(t *testing.T) {
+	t.Parallel()
+
+	const n = 5_000
+	downstreams := make(map[string][]string, n)
+	for i := range n {
+		downstreams[fmt.Sprintf("DOWN-%04d", i)] = []string{"ROOT-1"}
+	}
+
+	got, err := ComputeDownstreamHierarchy("ROOT-1", downstreams)
+	if err != nil {
+		t.Fatalf("ComputeDownstreamHierarchy() unexpected error: %v", err)
+	}
+	if len(got.Roots) != n {
+		t.Fatalf("len(Roots) = %d, want %d", len(got.Roots), n)
+	}
+}
+
+func TestComputeDownstreamHierarchy_ExceedsReductionLimit(t *testing.T) {
+	t.Parallel()
+
+	// 2,500 independent non-root parents force 2,500 * 2,499 = 6,247,500 checks
+	// on CHILD with no early break, deterministically exceeding maxDownstreamReductionChecks.
+	const parents = 2_500
+	downstreams := make(map[string][]string, parents*2+1)
+	childUpstreams := make([]string, 0, parents+1)
+	childUpstreams = append(childUpstreams, "ROOT-1")
+	for i := range parents {
+		base := fmt.Sprintf("BASE-%d", i)
+		parent := fmt.Sprintf("PARENT-%d", i)
+		downstreams[base] = []string{"ROOT-1"}
+		downstreams[parent] = []string{"ROOT-1", base}
+		childUpstreams = append(childUpstreams, parent)
+	}
+	downstreams["CHILD"] = childUpstreams
+
+	if _, err := ComputeDownstreamHierarchy("ROOT-1", downstreams); err == nil {
+		t.Fatal("ComputeDownstreamHierarchy() expected limit error, got nil")
 	}
 }
 

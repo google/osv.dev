@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -587,4 +589,232 @@ func TestInMemoryRepoTagsCache(t *testing.T) {
 	if !cache.IsInvalid(repo) {
 		t.Errorf("Expected repo to be invalid after SetInvalidWithTTL")
 	}
+}
+
+type countingRepoTagsCache struct {
+	inner InMemoryRepoTagsCache
+
+	getCalls              atomic.Int64
+	setCalls              atomic.Int64
+	isInvalidCalls        atomic.Int64
+	setInvalidCalls       atomic.Int64
+	getCanonicalLinkCalls atomic.Int64
+	setCanonicalLinkCalls atomic.Int64
+	onIsInvalid           func()
+}
+
+func (c *countingRepoTagsCache) Get(repo string) (RepoTagsMap, bool) {
+	c.getCalls.Add(1)
+	return c.inner.Get(repo)
+}
+
+func (c *countingRepoTagsCache) Set(repo string, tags RepoTagsMap) {
+	c.setCalls.Add(1)
+	c.inner.Set(repo, tags)
+}
+
+func (c *countingRepoTagsCache) SetInvalid(repo string) {
+	c.setInvalidCalls.Add(1)
+	c.inner.SetInvalid(repo)
+}
+
+func (c *countingRepoTagsCache) SetInvalidWithTTL(repo string, ttl time.Duration) {
+	c.setInvalidCalls.Add(1)
+	c.inner.SetInvalidWithTTL(repo, ttl)
+}
+
+func (c *countingRepoTagsCache) IsInvalid(repo string) bool {
+	c.isInvalidCalls.Add(1)
+	if c.onIsInvalid != nil {
+		c.onIsInvalid()
+	}
+
+	return c.inner.IsInvalid(repo)
+}
+
+func (c *countingRepoTagsCache) SetCanonicalLink(repo string, canonicalLink string) {
+	c.setCanonicalLinkCalls.Add(1)
+	c.inner.SetCanonicalLink(repo, canonicalLink)
+}
+
+func (c *countingRepoTagsCache) GetCanonicalLink(repo string) (string, bool) {
+	c.getCanonicalLinkCalls.Add(1)
+	return c.inner.GetCanonicalLink(repo)
+}
+
+func TestLayeredRepoTagsCache(t *testing.T) {
+	t.Parallel()
+
+	t.Run("L1 serves repeated Get, IsInvalid, and GetCanonicalLink without hitting backing", func(t *testing.T) {
+		t.Parallel()
+		backing := &countingRepoTagsCache{}
+		repo := "https://github.com/example/repo"
+		tags := RepoTagsMap{
+			Tag: map[string]Tag{
+				"v1.0.0": {Tag: "v1.0.0", Commit: "abc123"},
+			},
+			NormalizedTag: map[string]NormalizedTag{
+				"1-0-0": {OriginalTag: "v1.0.0", Commit: "abc123"},
+			},
+		}
+		backing.inner.Set(repo, tags)
+		backing.inner.SetCanonicalLink("http://example.com/repo", repo)
+
+		cache := NewLayeredRepoTagsCache(backing, 16)
+
+		// First Get hits backing; subsequent Gets hit L1.
+		for range 5 {
+			got, ok := cache.Get(repo)
+			if !ok {
+				t.Fatalf("expected cache hit for %s", repo)
+			}
+			if diff := cmp.Diff(tags, got); diff != "" {
+				t.Fatalf("Get() mismatch (-want +got):\n%s", diff)
+			}
+		}
+		if got := backing.getCalls.Load(); got != 1 {
+			t.Errorf("backing.Get called %d times, want 1", got)
+		}
+
+		// Negative IsInvalid result is cached in L1.
+		for range 5 {
+			if cache.IsInvalid(repo) {
+				t.Fatalf("expected %s to be valid", repo)
+			}
+		}
+		if got := backing.isInvalidCalls.Load(); got != 1 {
+			t.Errorf("backing.IsInvalid called %d times, want 1", got)
+		}
+
+		// SetInvalid updates L1 immediately and writes through to backing.
+		cache.SetInvalid(repo)
+		if !cache.IsInvalid(repo) {
+			t.Errorf("expected %s to be invalid after SetInvalid", repo)
+		}
+		if got := backing.setInvalidCalls.Load(); got != 1 {
+			t.Errorf("backing.SetInvalid called %d times, want 1", got)
+		}
+		if got := backing.isInvalidCalls.Load(); got != 1 {
+			t.Errorf("backing.IsInvalid called %d times after SetInvalid, want 1", got)
+		}
+
+		// Set clears L1 invalid state and writes through.
+		cache.Set(repo, tags)
+		if cache.IsInvalid(repo) {
+			t.Errorf("expected %s to be valid after Set", repo)
+		}
+		if got := backing.setCalls.Load(); got != 1 {
+			t.Errorf("backing.Set called %d times, want 1", got)
+		}
+
+		// GetCanonicalLink hits backing once, then L1.
+		for range 5 {
+			got, ok := cache.GetCanonicalLink("http://example.com/repo")
+			if !ok || got != repo {
+				t.Fatalf("GetCanonicalLink() = (%q, %v), want (%q, true)", got, ok, repo)
+			}
+		}
+		if got := backing.getCanonicalLinkCalls.Load(); got != 1 {
+			t.Errorf("backing.GetCanonicalLink called %d times, want 1", got)
+		}
+	})
+
+	t.Run("LRU evicts least recently used tag entries", func(t *testing.T) {
+		t.Parallel()
+		backing := &countingRepoTagsCache{}
+		cache := NewLayeredRepoTagsCache(backing, 2)
+
+		tagsA := RepoTagsMap{Tag: map[string]Tag{"a": {Tag: "a", Commit: "1"}}}
+		tagsB := RepoTagsMap{Tag: map[string]Tag{"b": {Tag: "b", Commit: "2"}}}
+		tagsC := RepoTagsMap{Tag: map[string]Tag{"c": {Tag: "c", Commit: "3"}}}
+
+		cache.Set("repo-a", tagsA)
+		cache.Set("repo-b", tagsB)
+		// Touch repo-a so repo-b becomes least recently used.
+		if _, ok := cache.Get("repo-a"); !ok {
+			t.Fatalf("expected repo-a in cache")
+		}
+		// Inserting repo-c should evict repo-b.
+		cache.Set("repo-c", tagsC)
+
+		// repo-a and repo-c should still be L1 hits.
+		if _, ok := cache.Get("repo-a"); !ok {
+			t.Fatalf("expected repo-a hit")
+		}
+		if _, ok := cache.Get("repo-c"); !ok {
+			t.Fatalf("expected repo-c hit")
+		}
+		if got := backing.getCalls.Load(); got != 0 {
+			t.Errorf("expected 0 backing Get calls for retained entries, got %d", got)
+		}
+
+		// repo-b was evicted from L1, so Get should fall back to backing.
+		if _, ok := cache.Get("repo-b"); !ok {
+			t.Fatalf("expected repo-b hit from backing")
+		}
+		if got := backing.getCalls.Load(); got != 1 {
+			t.Errorf("expected 1 backing Get call for evicted entry, got %d", got)
+		}
+	})
+
+	t.Run("SetInvalidWithTTL expires in L1", func(t *testing.T) {
+		t.Parallel()
+		backing := &countingRepoTagsCache{}
+		cache := NewLayeredRepoTagsCache(backing, 4)
+
+		cache.SetInvalidWithTTL("repo-ttl", 50*time.Millisecond)
+		if !cache.IsInvalid("repo-ttl") {
+			t.Fatalf("expected repo-ttl invalid immediately after SetInvalidWithTTL")
+		}
+		time.Sleep(75 * time.Millisecond)
+		// Clear backing invalid state so we can verify L1 re-queries backing after TTL expiry.
+		backing.inner.Lock()
+		delete(backing.inner.invalid, "repo-ttl")
+		backing.inner.Unlock()
+
+		if cache.IsInvalid("repo-ttl") {
+			t.Errorf("expected repo-ttl valid after TTL expiry")
+		}
+		if got := backing.isInvalidCalls.Load(); got != 1 {
+			t.Errorf("expected backing.IsInvalid to be queried once after TTL expiry, got %d", got)
+		}
+	})
+
+	t.Run("Set concurrent with IsInvalid miss is not clobbered by stale backing read", func(t *testing.T) {
+		t.Parallel()
+		backing := &countingRepoTagsCache{}
+		repo := "https://github.com/example/racy"
+		backing.inner.SetInvalid(repo)
+
+		cache := NewLayeredRepoTagsCache(backing, 4)
+		tags := RepoTagsMap{Tag: map[string]Tag{"v1": {Tag: "v1", Commit: "abc"}}}
+		backing.onIsInvalid = func() {
+			cache.Set(repo, tags)
+		}
+
+		// IsInvalid returns the backing value from the time of its read,
+		// but must not overwrite the newer L1 invalid=false entry written by Set.
+		_ = cache.IsInvalid(repo)
+		if cache.IsInvalid(repo) {
+			t.Errorf("expected L1 invalid state to remain false after Set")
+		}
+	})
+
+	t.Run("Concurrent access is race-free", func(t *testing.T) {
+		t.Parallel()
+		backing := &countingRepoTagsCache{}
+		cache := NewLayeredRepoTagsCache(backing, 8)
+		var wg sync.WaitGroup
+		for i := range 16 {
+			wg.Go(func() {
+				repo := "https://github.com/example/repo-" + string(rune('a'+(i%4)))
+				cache.Set(repo, RepoTagsMap{Tag: map[string]Tag{"v1": {Tag: "v1", Commit: "abc"}}})
+				cache.Get(repo)
+				cache.IsInvalid(repo)
+				cache.SetCanonicalLink(repo, repo)
+				cache.GetCanonicalLink(repo)
+			})
+		}
+		wg.Wait()
+	})
 }

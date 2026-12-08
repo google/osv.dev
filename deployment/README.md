@@ -251,3 +251,5 @@ gcloud deploy apply --file=clouddeploy.yaml --region=us-central1 --project=oss-v
 ```
 
 Then you need to add entries into `build-and-stage.yaml` to build/tag the required images and create a new deployment onto the staging environment (with the image name substitutions), as well as an entry to `deploy-prod.yaml` to do the promotion from staging to prod when releasing.
+
+Finally, grant `deployment@oss-vdb.iam.gserviceaccount.com` access to the new pipeline's Cloud Deploy artifact bucket (`<pipeline-uid>_clouddeploy`, where the UID comes from `gcloud deploy delivery-pipelines describe <name> --region=us-central1 --project=oss-vdb --format='value(uid)'`) by adding it to `local.deployment_clouddeploy_buckets` in `deployment/terraform/environments/oss-vdb/ci_iam.tf`.

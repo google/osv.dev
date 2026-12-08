@@ -48,6 +48,7 @@ module "osv_pipeline" {
 
   create_oss_fuzz_subnet   = true
   enable_workload_identity = true
+  enable_gke_metadata      = true
 
   postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"

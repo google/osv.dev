@@ -236,6 +236,9 @@ resource "google_project_iam_member" "deployment_ci_roles" {
   for_each = toset([
     "roles/clouddeploy.releaser",
     "roles/cloudbuild.builds.viewer",
+    # Needed by `gcloud deploy releases create` (`CreateBucketIfNotExists` calls
+    # `storage.buckets.list` to verify staging bucket ownership; metadata-only, zero object access).
+    "roles/storage.bucketViewer",
   ])
 
   project = "oss-vdb"

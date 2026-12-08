@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/osv.dev/go/internal/metrics"
 	"github.com/google/osv.dev/go/internal/osvutil"
 	"github.com/google/osv.dev/go/logger"
 )
@@ -151,6 +152,10 @@ func refreshRepo(ctx context.Context, repoURL string, forceUpdate bool) error {
 			// Clone
 			logger.DebugContext(ctx, "Cloning git repository")
 			if err := cloneRepo(ctx, repoURL, repoPath); err != nil {
+				if !osvutil.IsContextError(err) {
+					metrics.RecordGitterDataError(metrics.GitterErrorFetch)
+				}
+
 				return fmt.Errorf("git clone failed: %w", err)
 			}
 		} else {
@@ -192,6 +197,9 @@ func refreshRepo(ctx context.Context, repoURL string, forceUpdate bool) error {
 					}
 
 					if reason != "" {
+						if !osvutil.IsContextError(err) {
+							metrics.RecordGitterDataError(metrics.GitterErrorFetch)
+						}
 						if ok {
 							logger.WarnContext(ctx, "Fetch failed due to "+reason+". Using local repo.",
 								slog.Duration("sinceLastFetch", time.Since(lastFetchTime)),
@@ -212,6 +220,10 @@ func refreshRepo(ctx context.Context, repoURL string, forceUpdate bool) error {
 
 					logger.DebugContext(ctx, "Cloning git repository after fallback")
 					if err := cloneRepo(ctx, repoURL, repoPath); err != nil {
+						if !osvutil.IsContextError(err) {
+							metrics.RecordGitterDataError(metrics.GitterErrorFetch)
+						}
+
 						return fmt.Errorf("git clone failed after fallback: %w", err)
 					}
 				}

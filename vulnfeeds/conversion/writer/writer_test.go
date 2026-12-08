@@ -527,16 +527,34 @@ func TestDeleteLocalFiles(t *testing.T) {
 }
 
 func TestSafeGCSObjectName(t *testing.T) {
-	if got, err := safeGCSObjectName("cve5/", "CVE-2026-1234", ".json"); err != nil || got != "cve5/CVE-2026-1234.json" {
-		t.Errorf("safeGCSObjectName with prefix = (%q, %v), want (%q, nil)", got, err, "cve5/CVE-2026-1234.json")
+	tests := []struct {
+		name    string
+		prefix  string
+		id      string
+		suffix  string
+		want    string
+		wantErr bool
+	}{
+		{name: "with prefix", prefix: "cve5/", id: "CVE-2026-1234", suffix: ".json", want: "cve5/CVE-2026-1234.json"},
+		{name: "empty prefix", prefix: "", id: "CVE-2026-1234", suffix: ".json", want: "CVE-2026-1234.json"},
+		{name: "empty id", prefix: "cve5", id: "", suffix: ".json", wantErr: true},
+		{name: "dot", prefix: "cve5", id: ".", suffix: ".json", wantErr: true},
+		{name: "dotdot", prefix: "cve5", id: "..", suffix: ".json", wantErr: true},
+		{name: "traversal", prefix: "cve5", id: "../osv-output-overrides/CVE-2026-1234", suffix: ".json", wantErr: true},
+		{name: "slash", prefix: "cve5", id: "a/b", suffix: ".json", wantErr: true},
+		{name: "backslash", prefix: "cve5", id: `..\evil`, suffix: ".json", wantErr: true},
 	}
-	if got, err := safeGCSObjectName("", "CVE-2026-1234", ".json"); err != nil || got != "CVE-2026-1234.json" {
-		t.Errorf("safeGCSObjectName empty prefix = (%q, %v), want (%q, nil)", got, err, "CVE-2026-1234.json")
-	}
-	for _, badID := range []string{"", ".", "..", "../osv-output-overrides/CVE-2026-1234", "a/b", `..\evil`} {
-		if _, err := safeGCSObjectName("cve5", badID, ".json"); err == nil {
-			t.Errorf("safeGCSObjectName(cve5, %q) expected error, got nil", badID)
-		}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := safeGCSObjectName(tc.prefix, tc.id, tc.suffix)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("safeGCSObjectName(%q, %q, %q) error = %v, wantErr %v", tc.prefix, tc.id, tc.suffix, err, tc.wantErr)
+			}
+			if !tc.wantErr && got != tc.want {
+				t.Errorf("safeGCSObjectName(%q, %q, %q) = %q, want %q", tc.prefix, tc.id, tc.suffix, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -560,17 +578,37 @@ func TestPathTraversalRejected(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		for _, badID := range []string{traversalID, "", "..", "sub/CVE-2026-9999"} {
-			if err := writeToDisk(&osvschema.Vulnerability{Id: badID}, []byte(`{"id":"pwned"}`), outDir); err == nil {
-				t.Errorf("expected writeToDisk to fail for ID %q", badID)
-			}
-			if f, err := CreateOSVFile(models.CVEID(badID), outDir); err == nil {
-				f.Close()
-				t.Errorf("expected CreateOSVFile to fail for ID %q", badID)
-			}
-			if f, err := CreateMetricsFile(models.CVEID(badID), outDir); err == nil {
-				f.Close()
-				t.Errorf("expected CreateMetricsFile to fail for ID %q", badID)
+		localOps := []struct {
+			name string
+			fn   func(id string) error
+		}{
+			{name: "writeToDisk", fn: func(id string) error {
+				return writeToDisk(&osvschema.Vulnerability{Id: id}, []byte(`{"id":"pwned"}`), outDir)
+			}},
+			{name: "CreateOSVFile", fn: func(id string) error {
+				f, err := CreateOSVFile(models.CVEID(id), outDir)
+				if f != nil {
+					f.Close()
+				}
+
+				return err
+			}},
+			{name: "CreateMetricsFile", fn: func(id string) error {
+				f, err := CreateMetricsFile(models.CVEID(id), outDir)
+				if f != nil {
+					f.Close()
+				}
+
+				return err
+			}},
+		}
+		for _, id := range []string{traversalID, "", "..", "sub/CVE-2026-9999"} {
+			for _, op := range localOps {
+				t.Run(op.name+"/"+id, func(t *testing.T) {
+					if err := op.fn(id); err == nil {
+						t.Errorf("%s(%q) expected error, got nil", op.name, id)
+					}
+				})
 			}
 		}
 		DeleteLocalFiles(outDir, []string{traversalID, ""})
@@ -602,23 +640,23 @@ func TestPathTraversalRejected(t *testing.T) {
 		v := &osvschema.Vulnerability{Id: traversalID}
 		metrics := &models.ConversionMetrics{CVEID: models.CVEID(traversalID)}
 
-		if err := UploadVulnToGCS(ctx, bkt, "cve5", v); err == nil {
-			t.Error("expected UploadVulnToGCS to reject traversal ID")
+		gcsOps := []struct {
+			name string
+			fn   func() error
+		}{
+			{name: "UploadVulnToGCS", fn: func() error { return UploadVulnToGCS(ctx, bkt, "cve5", v) }},
+			{name: "UploadVulnIfChanged", fn: func() error { return UploadVulnIfChanged(ctx, bkt, "cve5", v) }},
+			{name: "UploadVulnIfChangedAsync", fn: func() error { return UploadVulnIfChangedAsync(gcsHelper, "cve5", v) }},
+			{name: "UploadMetricsToGCS", fn: func() error { return UploadMetricsToGCS(ctx, bkt, "cve5", models.CVEID(traversalID), metrics) }},
+			{name: "UploadMetricsToGCSAsync", fn: func() error { return UploadMetricsToGCSAsync(gcsHelper, "cve5", models.CVEID(traversalID), metrics) }},
+			{name: "handleOverride", fn: func() error { _, _, err := handleOverride(ctx, v, bkt); return err }},
 		}
-		if err := UploadVulnIfChanged(ctx, bkt, "cve5", v); err == nil {
-			t.Error("expected UploadVulnIfChanged to reject traversal ID")
-		}
-		if err := UploadVulnIfChangedAsync(gcsHelper, "cve5", v); err == nil {
-			t.Error("expected UploadVulnIfChangedAsync to reject traversal ID")
-		}
-		if err := UploadMetricsToGCS(ctx, bkt, "cve5", models.CVEID(traversalID), metrics); err == nil {
-			t.Error("expected UploadMetricsToGCS to reject traversal ID")
-		}
-		if err := UploadMetricsToGCSAsync(gcsHelper, "cve5", models.CVEID(traversalID), metrics); err == nil {
-			t.Error("expected UploadMetricsToGCSAsync to reject traversal ID")
-		}
-		if _, _, err := handleOverride(ctx, v, bkt); err == nil {
-			t.Error("expected handleOverride to reject traversal ID")
+		for _, op := range gcsOps {
+			t.Run(op.name, func(t *testing.T) {
+				if err := op.fn(); err == nil {
+					t.Errorf("%s expected error for traversal ID, got nil", op.name)
+				}
+			})
 		}
 		gcsHelper.CloseAndWait()
 

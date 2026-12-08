@@ -1883,7 +1883,7 @@ func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
 
-func TestExtractGitCommit_TagCacheRedirectAndRateLimit(t *testing.T) {
+func TestExtractCommitsFromRefs_TagCacheRedirectAndRateLimit(t *testing.T) {
 	const commitSHA = "abcdef1234567890abcdef1234567890abcdef12"
 	hashBytes, err := hex.DecodeString(commitSHA)
 	if err != nil {
@@ -1914,11 +1914,9 @@ func TestExtractGitCommit_TagCacheRedirectAndRateLimit(t *testing.T) {
 	defer gitterServer.Close()
 	t.Setenv("GITTER_HOST", gitterServer.URL)
 
-	var headURLs []string
 	mockClient := &http.Client{
 		Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			if req.URL.Host == "github.com" {
-				headURLs = append(headURLs, req.Method+" "+req.URL.String())
 				if req.URL.String() == "https://github.com/org/old-repo/releases/tag/v1.0.0" {
 					return &http.Response{
 						StatusCode: http.StatusMovedPermanently,
@@ -1939,51 +1937,82 @@ func TestExtractGitCommit_TagCacheRedirectAndRateLimit(t *testing.T) {
 		}),
 	}
 
-	t.Run("uses RepoTagsCache without calling gitter", func(t *testing.T) {
-		queriedRepos = nil
-		gitterStatus = http.StatusInternalServerError
-		cache := git.NewRepoTagsCache()
-		cache.SetCanonicalLink("https://github.com/org/old-repo", "https://github.com/org/new-repo")
-		cache.Set("https://github.com/org/new-repo", git.RepoTagsMap{
-			NormalizedTag: map[string]git.NormalizedTag{
-				"1-2-3": {OriginalTag: "v1.2.3", Commit: commitSHA, MatchesVersionText: true},
+	tests := []struct {
+		name             string
+		url              string
+		setupCache       func() git.RepoTagsCache
+		gitterStatus     int
+		wantCommit       string
+		wantRepo         string
+		wantTag          string
+		wantQueriedRepos []string
+		wantRateLimit    bool
+	}{
+		{
+			name: "uses RepoTagsCache without calling gitter",
+			url:  "https://github.com/org/old-repo/releases/tag/v1.2.3",
+			setupCache: func() git.RepoTagsCache {
+				cache := git.NewRepoTagsCache()
+				cache.SetCanonicalLink("https://github.com/org/old-repo", "https://github.com/org/new-repo")
+				cache.Set("https://github.com/org/new-repo", git.RepoTagsMap{
+					NormalizedTag: map[string]git.NormalizedTag{
+						"1-2-3": {OriginalTag: "v1.2.3", Commit: commitSHA, MatchesVersionText: true},
+					},
+				})
+
+				return cache
 			},
+			gitterStatus: http.StatusInternalServerError,
+			wantCommit:   commitSHA,
+			wantRepo:     "https://github.com/org/old-repo",
+			wantTag:      "v1.2.3",
+		},
+		{
+			name:             "canonicalizes redirecting tag URL before querying tags",
+			url:              "https://github.com/org/old-repo/releases/tag/v1.0.0",
+			setupCache:       func() git.RepoTagsCache { return &git.InMemoryRepoTagsCache{} },
+			wantCommit:       commitSHA,
+			wantRepo:         "https://github.com/org/new-repo",
+			wantTag:          "v1.0.0",
+			wantQueriedRepos: []string{"https://github.com/org/new-repo"},
+		},
+		{
+			name:             "propagates gitter 429 rate limit",
+			url:              "https://github.com/org/repo/releases/tag/v2.5.4",
+			setupCache:       func() git.RepoTagsCache { return &git.InMemoryRepoTagsCache{} },
+			gitterStatus:     http.StatusTooManyRequests,
+			wantQueriedRepos: []string{"https://github.com/org/repo"},
+			wantRateLimit:    true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			queriedRepos = nil
+			gitterStatus = tc.gitterStatus
+
+			commits, err := ExtractCommitsFromRefs([]models.Reference{{URL: tc.url}}, mockClient, tc.setupCache())
+			if tc.wantRateLimit {
+				if err == nil || !git.IsRateLimit(err) {
+					t.Fatalf("ExtractCommitsFromRefs() err = %v, want IsRateLimit == true", err)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("ExtractCommitsFromRefs() unexpected error: %v", err)
+				}
+				want := []models.AffectedCommit{{
+					Repo:        tc.wantRepo,
+					Fixed:       tc.wantCommit,
+					Source:      models.VersionSourceRefsTag,
+					OriginalTag: tc.wantTag,
+				}}
+				if diff := cmp.Diff(want, commits); diff != "" {
+					t.Errorf("commits mismatch (-want +got):\n%s", diff)
+				}
+			}
+			if diff := cmp.Diff(tc.wantQueriedRepos, queriedRepos); diff != "" {
+				t.Errorf("queriedRepos mismatch (-want +got):\n%s", diff)
+			}
 		})
-
-		commit, tag, source, err := Commit("https://github.com/org/old-repo/releases/tag/v1.2.3", http.DefaultClient, cache)
-		if err != nil {
-			t.Fatalf("Commit() unexpected error: %v", err)
-		}
-		if commit != commitSHA || tag != "v1.2.3" || source != models.VersionSourceRefsTag {
-			t.Errorf("Commit() = (%q, %q, %v), want (%q, %q, %v)", commit, tag, source, commitSHA, "v1.2.3", models.VersionSourceRefsTag)
-		}
-		if len(queriedRepos) != 0 {
-			t.Errorf("expected 0 gitter calls on cache hit, got %v", queriedRepos)
-		}
-	})
-
-	t.Run("canonicalizes redirecting tag URL before querying tags", func(t *testing.T) {
-		queriedRepos = nil
-		headURLs = nil
-		gitterStatus = 0
-		commit, repo, tag, source, err := ExtractGitCommit("https://github.com/org/old-repo/releases/tag/v1.0.0", mockClient, 0, &git.InMemoryRepoTagsCache{})
-		if err != nil {
-			t.Fatalf("ExtractGitCommit() unexpected error: %v", err)
-		}
-		if commit != commitSHA || repo != "https://github.com/org/new-repo" || tag != "v1.0.0" || source != models.VersionSourceRefsTag {
-			t.Errorf("ExtractGitCommit() = (%q, %q, %q, %v)", commit, repo, tag, source)
-		}
-		if diff := cmp.Diff([]string{"https://github.com/org/new-repo"}, queriedRepos); diff != "" {
-			t.Errorf("queriedRepos mismatch (-want +got):\n%s", diff)
-		}
-	})
-
-	t.Run("propagates gitter 429 rate limit through ExtractCommitsFromRefs", func(t *testing.T) {
-		queriedRepos = nil
-		gitterStatus = http.StatusTooManyRequests
-		_, err := ExtractCommitsFromRefs([]models.Reference{{URL: "https://github.com/org/repo/releases/tag/v2.5.4"}}, mockClient, &git.InMemoryRepoTagsCache{})
-		if err == nil || !git.IsRateLimit(err) {
-			t.Errorf("ExtractCommitsFromRefs() err = %v, want IsRateLimit == true", err)
-		}
-	})
+	}
 }

@@ -13,7 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
-	"path/filepath"
+	"regexp"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -42,15 +42,50 @@ const (
 // the vulnerability payload is unchanged.
 var ErrUploadSkipped = errors.New("upload skipped")
 
+var validVulnIDRegex = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+func validateVulnID(id string) error {
+	if id == "" || id == "." || id == ".." || !validVulnIDRegex.MatchString(id) {
+		return fmt.Errorf("invalid vulnerability ID %q", id)
+	}
+
+	return nil
+}
+
+// safeGCSObjectName constructs a GCS object name from prefix, id, and suffix,
+// ensuring id is a valid single path component.
+func safeGCSObjectName(prefix, id, suffix string) (string, error) {
+	if err := validateVulnID(id); err != nil {
+		return "", err
+	}
+
+	return path.Join(prefix, id+suffix), nil
+}
+
+func openDirRoot(dir string) (*os.Root, error) {
+	if dir == "" {
+		dir = "."
+	}
+
+	return os.OpenRoot(dir)
+}
+
 // writeToDisk writes the vulnerability to a local file.
 // It returns an error if the file could not be written.
 // Writes out withdrawn records regardless of whether they don't already exist.
 func writeToDisk(v *osvschema.Vulnerability, preModifiedBuf []byte, outputPrefix string) error {
-	filename := v.GetId() + ".json"
-	filePath := path.Join(outputPrefix, filename)
-	err := os.WriteFile(filePath, preModifiedBuf, 0600)
+	if err := validateVulnID(v.GetId()); err != nil {
+		return err
+	}
+	root, err := openDirRoot(outputPrefix)
 	if err != nil {
-		return fmt.Errorf("failed to write OSV file at %s: %w", filePath, err)
+		return fmt.Errorf("failed to open output directory %s: %w", outputPrefix, err)
+	}
+	defer root.Close()
+
+	filename := v.GetId() + ".json"
+	if err := root.WriteFile(filename, preModifiedBuf, 0600); err != nil {
+		return fmt.Errorf("failed to write OSV file %s in %s: %w", filename, outputPrefix, err)
 	}
 
 	return nil
@@ -86,9 +121,10 @@ func prepareVulnUpload(vuln *osvschema.Vulnerability) (hexHash string, postModif
 // was intentionally avoided (e.g. because the GCS object has a matching hash).
 func uploadIfChanged(ctx context.Context, v *osvschema.Vulnerability, hexHash string, postModifiedBuf []byte, outBkt *storage.BucketHandle, outputPrefix string) error {
 	vulnID := v.GetId()
-	filename := vulnID + ".json"
-
-	objName := path.Join(outputPrefix, filename)
+	objName, err := safeGCSObjectName(outputPrefix, vulnID, ".json")
+	if err != nil {
+		return fmt.Errorf("failed to construct GCS object name: %w", err)
+	}
 	obj := outBkt.Object(objName)
 
 	// Check if object exists and if hash matches.
@@ -132,8 +168,11 @@ func uploadIfChanged(ctx context.Context, v *osvschema.Vulnerability, hexHash st
 // It returns the vulnerability to process, a pre-marshalled buffer if an override was used,
 // and an error if a critical failure occurred.
 func handleOverride(ctx context.Context, v *osvschema.Vulnerability, overridesBkt *storage.BucketHandle) (*osvschema.Vulnerability, []byte, error) {
-	filename := v.GetId() + ".json"
-	overrideObj := overridesBkt.Object(path.Join(overrideFolder, filename))
+	overrideObjName, err := safeGCSObjectName(overrideFolder, v.GetId(), ".json")
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to construct override object name: %w", err)
+	}
+	overrideObj := overridesBkt.Object(overrideObjName)
 	if _, err := overrideObj.Attrs(ctx); err != nil {
 		if errors.Is(err, storage.ErrObjectNotExist) {
 			// No override found.
@@ -360,23 +399,32 @@ func HandleWithdrawnDeletions(ctx context.Context, outBkt, overridesBkt *storage
 
 	withdrawnPaths := make(map[string]string, len(withdrawnIDs))
 	for _, id := range withdrawnIDs {
-		filename := id + ".json"
-		withdrawnPaths[path.Join(osvOutputPath, filename)] = filename
+		objPath, err := safeGCSObjectName(osvOutputPath, id, ".json")
+		if err != nil {
+			logger.Warn("Skipping invalid withdrawn vulnerability ID", slog.String("id", id), slog.Any("err", err))
+			continue
+		}
+		withdrawnPaths[objPath] = id
 	}
 
 	g, gCtx := errgroup.WithContext(ctx)
 	g.SetLimit(32)
 
 	for _, objName := range bucketObjects {
-		filename, ok := withdrawnPaths[objName]
+		vulnID, ok := withdrawnPaths[objName]
 		if !ok {
 			continue
 		}
 
 		g.Go(func() error {
 			if overridesBkt != nil {
-				overrideObj := overridesBkt.Object(path.Join(overrideFolder, filename))
-				_, err := overrideObj.Attrs(gCtx)
+				overrideObjName, err := safeGCSObjectName(overrideFolder, vulnID, ".json")
+				if err != nil {
+					logger.Error("Invalid override object name for withdrawn deletion, skipping object", slog.String("name", objName), slog.Any("err", err))
+					return nil
+				}
+				overrideObj := overridesBkt.Object(overrideObjName)
+				_, err = overrideObj.Attrs(gCtx)
 				if err == nil {
 					logger.Info("Skipping withdrawn deletion due to override", slog.String("name", objName))
 					return nil
@@ -401,15 +449,26 @@ func HandleWithdrawnDeletions(ctx context.Context, outBkt, overridesBkt *storage
 
 // DeleteLocalFiles removes files in osvOutputPath matching any ID in withdrawnIDs.
 func DeleteLocalFiles(osvOutputPath string, withdrawnIDs []string) {
+	root, err := openDirRoot(osvOutputPath)
+	if err != nil {
+		logger.Error("Failed to open local output directory for deletion", slog.String("path", osvOutputPath), slog.Any("err", err))
+		return
+	}
+	defer root.Close()
+
 	for _, id := range withdrawnIDs {
-		filePath := filepath.Join(osvOutputPath, id+".json")
-		err := os.Remove(filePath)
+		if err := validateVulnID(id); err != nil {
+			logger.Error("Skipping invalid withdrawn vulnerability ID for local deletion", slog.String("id", id), slog.Any("err", err))
+			continue
+		}
+		filename := id + ".json"
+		err := root.Remove(filename)
 		if err == nil {
-			logger.Info("Deleted local withdrawn file", slog.String("path", filePath))
+			logger.Info("Deleted local withdrawn file", slog.String("file", filename))
 			continue
 		}
 		if !errors.Is(err, os.ErrNotExist) {
-			logger.Error("Failed to delete local withdrawn file", slog.String("path", filePath), slog.Any("err", err))
+			logger.Error("Failed to delete local withdrawn file", slog.String("file", filename), slog.Any("err", err))
 		}
 	}
 }
@@ -420,12 +479,16 @@ func UploadVulnToGCS(ctx context.Context, bkt *storage.BucketHandle, prefix stri
 		return errors.New("invalid vulnerability provided")
 	}
 
+	objectName, err := safeGCSObjectName(prefix, vuln.GetId(), ".json")
+	if err != nil {
+		return fmt.Errorf("failed to construct GCS object name: %w", err)
+	}
+
 	data, err := protojson.MarshalOptions{Indent: "  "}.Marshal(vuln)
 	if err != nil {
 		return fmt.Errorf("failed to marshal vulnerability %s: %w", vuln.GetId(), err)
 	}
 
-	objectName := path.Join(prefix, vuln.GetId()+".json")
 	logger.Info("Uploading vulnerability record to GCS", slog.String("id", vuln.GetId()), slog.String("object", objectName))
 	reader := bytes.NewReader(data)
 
@@ -453,12 +516,16 @@ func UploadMetricsToGCS(ctx context.Context, bkt *storage.BucketHandle, prefix s
 		return errors.New("invalid metrics or CVE ID provided")
 	}
 
+	objectName, err := safeGCSObjectName(prefix, string(cveID), ".metrics.json")
+	if err != nil {
+		return fmt.Errorf("failed to construct GCS object name for metrics: %w", err)
+	}
+
 	data, err := json.MarshalIndent(metrics, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal metrics for %s: %w", cveID, err)
 	}
 
-	objectName := path.Join(prefix, string(cveID)+".metrics.json")
 	logger.Debug("Uploading conversion metrics record to GCS", slog.String("id", string(cveID)), slog.String("object", objectName))
 	reader := bytes.NewReader(data)
 
@@ -472,7 +539,10 @@ func UploadVulnIfChangedAsync(gcsHelper *gcs.Helper, prefix string, vuln *osvsch
 		return err
 	}
 
-	objectName := path.Join(prefix, vuln.GetId()+".json")
+	objectName, err := safeGCSObjectName(prefix, vuln.GetId(), ".json")
+	if err != nil {
+		return fmt.Errorf("failed to construct GCS object name: %w", err)
+	}
 	gcsHelper.Upload(objectName, bytes.NewReader(postModifiedBuf), hexHash, "application/json")
 
 	return nil
@@ -484,12 +554,16 @@ func UploadMetricsToGCSAsync(gcsHelper *gcs.Helper, prefix string, cveID models.
 		return errors.New("invalid metrics or CVE ID provided")
 	}
 
+	objectName, err := safeGCSObjectName(prefix, string(cveID), ".metrics.json")
+	if err != nil {
+		return fmt.Errorf("failed to construct GCS object name for metrics: %w", err)
+	}
+
 	data, err := json.MarshalIndent(metrics, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal metrics for %s: %w", cveID, err)
 	}
 
-	objectName := path.Join(prefix, string(cveID)+".metrics.json")
 	reader := bytes.NewReader(data)
 
 	gcsHelper.Upload(objectName, reader, "", "application/json")
@@ -497,12 +571,24 @@ func UploadMetricsToGCSAsync(gcsHelper *gcs.Helper, prefix string, cveID models.
 	return nil
 }
 
+func createFileInDir(vulnDir, id, suffix string) (*os.File, error) {
+	if err := validateVulnID(id); err != nil {
+		return nil, err
+	}
+	root, err := openDirRoot(vulnDir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
+	return root.Create(id + suffix)
+}
+
 // CreateMetricsFile creates the initial file for the metrics record.
 func CreateMetricsFile(id models.CVEID, vulnDir string) (*os.File, error) {
-	metricsFile := path.Join(vulnDir, string(id)+".metrics"+models.Extension)
-	f, err := os.Create(metricsFile)
+	f, err := createFileInDir(vulnDir, string(id), ".metrics"+models.Extension)
 	if err != nil {
-		logger.Info("Failed to open for writing "+metricsFile, slog.String("cve", string(id)), slog.String("path", metricsFile), slog.Any("err", err))
+		logger.Info("Failed to open for writing "+string(id)+".metrics"+models.Extension, slog.String("cve", string(id)), slog.String("dir", vulnDir), slog.Any("err", err))
 		return nil, err
 	}
 
@@ -511,11 +597,9 @@ func CreateMetricsFile(id models.CVEID, vulnDir string) (*os.File, error) {
 
 // CreateOSVFile creates the initial file for the OSV record.
 func CreateOSVFile(id models.CVEID, vulnDir string) (*os.File, error) {
-	outputFile := path.Join(vulnDir, string(id)+models.Extension)
-
-	f, err := os.Create(outputFile)
+	f, err := createFileInDir(vulnDir, string(id), models.Extension)
 	if err != nil {
-		logger.Info("Failed to open for writing "+outputFile, slog.String("cve", string(id)), slog.String("path", outputFile), slog.Any("err", err))
+		logger.Info("Failed to open for writing "+string(id)+models.Extension, slog.String("cve", string(id)), slog.String("dir", vulnDir), slog.Any("err", err))
 		return nil, err
 	}
 

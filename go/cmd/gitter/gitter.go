@@ -339,17 +339,25 @@ func logRequestCompletion(ctx context.Context, endpoint string, start time.Time,
 
 func updateDiskMetrics(dir string) {
 	var stat syscall.Statfs_t
-	if err := syscall.Statfs(dir, &stat); err != nil {
+	if err := syscall.Statfs(dir, &stat); err == nil && stat.Bsize > 0 && stat.Blocks != 0 {
+		blockSize := float64(stat.Bsize)
+		usedBytes := float64(stat.Blocks-stat.Bfree) * blockSize
+		totalBytes := float64(stat.Blocks) * blockSize
+		metrics.GitterDiskUsedBytes.Set(usedBytes)
+		metrics.GitterDiskTotalBytes.Set(totalBytes)
+	}
+
+	entries, err := os.ReadDir(filepath.Join(dir, gitStoreFileName))
+	if err != nil {
 		return
 	}
-	if stat.Bsize <= 0 || stat.Blocks == 0 {
-		return
+	var repos int
+	for _, entry := range entries {
+		if entry.IsDir() {
+			repos++
+		}
 	}
-	blockSize := float64(stat.Bsize)
-	usedBytes := float64(stat.Blocks-stat.Bfree) * blockSize
-	totalBytes := float64(stat.Blocks) * blockSize
-	metrics.GitterDiskUsedBytes.Set(usedBytes)
-	metrics.GitterDiskTotalBytes.Set(totalBytes)
+	metrics.GitterReposCached.Set(float64(repos))
 }
 
 func getRepoDirName(repoURL string) string {
@@ -714,6 +722,7 @@ func affectedCommitsHandler(w http.ResponseWriter, req *http.Request) {
 		affectedCommits = repo.AffectedSingleBranch(ctx, se)
 	}
 	metrics.RecordGitterCommitsScanned(len(affectedCommits))
+	metrics.RecordGitterCommitRangeSize("/affected-commits", len(affectedCommits))
 
 	cherryPickedEvents := make([]*pb.Event, 0, len(cherrypicks.Introduced)+len(cherrypicks.Fixed)+len(cherrypicks.Limit))
 	for _, h := range cherrypicks.Introduced {
@@ -1094,6 +1103,7 @@ func commitDiffsHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	metrics.RecordGitterCommitsScanned(len(commits))
+	metrics.RecordGitterCommitRangeSize("/commit-diffs", len(commits))
 
 	pbCommits := make([]*pb.CommitDiff, 0, len(commits))
 	for _, c := range commits {

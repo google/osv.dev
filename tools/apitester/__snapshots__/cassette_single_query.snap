@@ -3352,7 +3352,8 @@
         "SUSE-SU-2026:20347-1",
         "SUSE-SU-2026:20358-1",
         "openSUSE-SU-2026:10017-1",
-        "openSUSE-SU-2026:20031-1"
+        "openSUSE-SU-2026:20031-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3424,7 +3425,8 @@
         "SUSE-SU-2026:20082-1",
         "SUSE-SU-2026:20110-1",
         "openSUSE-SU-2026:10017-1",
-        "openSUSE-SU-2026:20031-1"
+        "openSUSE-SU-2026:20031-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3498,7 +3500,8 @@
         "SUSE-SU-2026:20082-1",
         "SUSE-SU-2026:20110-1",
         "openSUSE-SU-2026:10017-1",
-        "openSUSE-SU-2026:20031-1"
+        "openSUSE-SU-2026:20031-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3570,7 +3573,8 @@
         "SUSE-SU-2026:20082-1",
         "SUSE-SU-2026:20110-1",
         "openSUSE-SU-2026:10017-1",
-        "openSUSE-SU-2026:20031-1"
+        "openSUSE-SU-2026:20031-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3642,7 +3646,8 @@
         "SUSE-SU-2026:20082-1",
         "SUSE-SU-2026:20110-1",
         "openSUSE-SU-2026:10017-1",
-        "openSUSE-SU-2026:20031-1"
+        "openSUSE-SU-2026:20031-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3771,7 +3776,8 @@
         "SUSE-SU-2026:3043-1",
         "SUSE-SU-2026:3814-1",
         "openSUSE-SU-2026:11230-1",
-        "openSUSE-SU-2026:21272-1"
+        "openSUSE-SU-2026:21272-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3839,7 +3845,8 @@
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
         "SUSE-SU-2026:5071-1",
-        "openSUSE-SU-2026:11230-1"
+        "openSUSE-SU-2026:11230-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3910,7 +3917,8 @@
         "SUSE-SU-2026:5069-1",
         "SUSE-SU-2026:5071-1",
         "openSUSE-SU-2026:11230-1",
-        "openSUSE-SU-2026:21272-1"
+        "openSUSE-SU-2026:21272-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3977,7 +3985,8 @@
         "SUSE-SU-2026:4048-1",
         "SUSE-SU-2026:4071-1",
         "openSUSE-SU-2026:11696-1",
-        "openSUSE-SU-2026:21774-1"
+        "openSUSE-SU-2026:21774-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4040,7 +4049,8 @@
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
-        "openSUSE-SU-2026:11696-1"
+        "openSUSE-SU-2026:11696-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4115,7 +4125,8 @@
         "SUSE-SU-2026:20918-1",
         "SUSE-SU-2026:21452-1",
         "openSUSE-SU-2026:10371-1",
-        "openSUSE-SU-2026:20404-1"
+        "openSUSE-SU-2026:20404-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4177,7 +4188,8 @@
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
         "SUSE-SU-2026:5071-1",
-        "openSUSE-SU-2026:11696-1"
+        "openSUSE-SU-2026:11696-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4249,7 +4261,8 @@
         "SUSE-SU-2026:20760-1",
         "SUSE-SU-2026:20918-1",
         "openSUSE-SU-2026:10371-1",
-        "openSUSE-SU-2026:20404-1"
+        "openSUSE-SU-2026:20404-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4324,7 +4337,8 @@
         "SUSE-SU-2026:20760-1",
         "SUSE-SU-2026:20918-1",
         "openSUSE-SU-2026:10371-1",
-        "openSUSE-SU-2026:20404-1"
+        "openSUSE-SU-2026:20404-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4399,7 +4413,8 @@
         "SUSE-SU-2026:2703-1",
         "SUSE-SU-2026:2925-1",
         "openSUSE-SU-2026:10674-1",
-        "openSUSE-SU-2026:20973-1"
+        "openSUSE-SU-2026:20973-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4473,7 +4488,8 @@
         "SUSE-SU-2026:2703-1",
         "SUSE-SU-2026:3798-1",
         "openSUSE-SU-2026:10674-1",
-        "openSUSE-SU-2026:20973-1"
+        "openSUSE-SU-2026:20973-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4541,7 +4557,8 @@
         "SUSE-SU-2026:3958-1",
         "SUSE-SU-2026:4047-1",
         "openSUSE-SU-2026:10674-1",
-        "openSUSE-SU-2026:21774-1"
+        "openSUSE-SU-2026:21774-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4615,7 +4632,8 @@
         "SUSE-SU-2026:2703-1",
         "SUSE-SU-2026:3798-1",
         "openSUSE-SU-2026:10674-1",
-        "openSUSE-SU-2026:20973-1"
+        "openSUSE-SU-2026:20973-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4686,7 +4704,8 @@
         "SUSE-SU-2026:2703-1",
         "SUSE-SU-2026:3798-1",
         "openSUSE-SU-2026:10674-1",
-        "openSUSE-SU-2026:20973-1"
+        "openSUSE-SU-2026:20973-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4760,7 +4779,8 @@
         "SUSE-SU-2026:2703-1",
         "SUSE-SU-2026:3798-1",
         "openSUSE-SU-2026:10674-1",
-        "openSUSE-SU-2026:20973-1"
+        "openSUSE-SU-2026:20973-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4830,7 +4850,8 @@
         "SUSE-SU-2026:3814-1",
         "SUSE-SU-2026:3958-1",
         "SUSE-SU-2026:4047-1",
-        "openSUSE-SU-2026:21774-1"
+        "openSUSE-SU-2026:21774-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4902,7 +4923,8 @@
         "SUSE-SU-2026:4048-1",
         "SUSE-SU-2026:4071-1",
         "openSUSE-SU-2026:11696-1",
-        "openSUSE-SU-2026:21774-1"
+        "openSUSE-SU-2026:21774-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5020,7 +5042,8 @@
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
-        "openSUSE-SU-2026:11696-1"
+        "openSUSE-SU-2026:11696-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5092,7 +5115,8 @@
         "SUSE-SU-2026:3043-1",
         "SUSE-SU-2026:3814-1",
         "openSUSE-SU-2026:11230-1",
-        "openSUSE-SU-2026:21272-1"
+        "openSUSE-SU-2026:21272-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5166,7 +5190,8 @@
         "SUSE-SU-2026:3814-1",
         "SUSE-SU-2026:5071-1",
         "openSUSE-SU-2026:11230-1",
-        "openSUSE-SU-2026:21272-1"
+        "openSUSE-SU-2026:21272-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5240,7 +5265,8 @@
         "SUSE-SU-2026:3814-1",
         "openSUSE-SU-2026:11230-1",
         "openSUSE-SU-2026:11266-1",
-        "openSUSE-SU-2026:21272-1"
+        "openSUSE-SU-2026:21272-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5312,7 +5338,8 @@
         "SUSE-SU-2026:2926-1",
         "SUSE-SU-2026:3043-1",
         "openSUSE-SU-2026:11230-1",
-        "openSUSE-SU-2026:21272-1"
+        "openSUSE-SU-2026:21272-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5380,7 +5407,8 @@
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
         "SUSE-SU-2026:5071-1",
-        "openSUSE-SU-2026:11230-1"
+        "openSUSE-SU-2026:11230-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5451,7 +5479,8 @@
         "SUSE-SU-2026:3043-1",
         "SUSE-SU-2026:3814-1",
         "openSUSE-SU-2026:11230-1",
-        "openSUSE-SU-2026:21272-1"
+        "openSUSE-SU-2026:21272-1",
+        "openSUSE-SU-2026:22513-1"
       ],
       "database_specific": "<Any value>",
       "references": [

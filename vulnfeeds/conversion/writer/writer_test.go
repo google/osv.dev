@@ -525,3 +525,35 @@ func TestDeleteLocalFiles(t *testing.T) {
 		t.Errorf("Expected %s to remain, got err: %v", keepPath, err)
 	}
 }
+
+func TestSafeGCSObjectName(t *testing.T) {
+	tests := []struct {
+		name    string
+		prefix  string
+		id      string
+		suffix  string
+		want    string
+		wantErr bool
+	}{
+		{name: "with prefix", prefix: "cve5/", id: "CVE-2026-1234", suffix: ".json", want: "cve5/CVE-2026-1234.json"},
+		{name: "empty prefix", prefix: "", id: "CVE-2026-1234", suffix: ".json", want: "CVE-2026-1234.json"},
+		{name: "empty id", prefix: "cve5", id: "", suffix: ".json", wantErr: true},
+		{name: "dot", prefix: "cve5", id: ".", suffix: ".json", wantErr: true},
+		{name: "dotdot", prefix: "cve5", id: "..", suffix: ".json", wantErr: true},
+		{name: "traversal", prefix: "cve5", id: "../osv-output-overrides/CVE-2026-1234", suffix: ".json", wantErr: true},
+		{name: "slash", prefix: "cve5", id: "a/b", suffix: ".json", wantErr: true},
+		{name: "backslash", prefix: "cve5", id: `..\evil`, suffix: ".json", wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := safeGCSObjectName(tc.prefix, tc.id, tc.suffix)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("safeGCSObjectName(%q, %q, %q) error = %v, wantErr %v", tc.prefix, tc.id, tc.suffix, err, tc.wantErr)
+			}
+			if !tc.wantErr && got != tc.want {
+				t.Errorf("safeGCSObjectName(%q, %q, %q) = %q, want %q", tc.prefix, tc.id, tc.suffix, got, tc.want)
+			}
+		})
+	}
+}

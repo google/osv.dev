@@ -210,6 +210,10 @@ func worker(wg *sync.WaitGroup, jobs <-chan string, gcsHelper *gcs.Helper, outDi
 			continue
 		}
 		cveID := cve.Metadata.CVEID
+		if err := cveID.Validate(); err != nil {
+			logger.Warn("Skipping CVE with invalid ID", slog.String("path", path), slog.String("cve", string(cveID)), slog.Any("err", err))
+			continue
+		}
 		logger.Info("Processing "+string(cveID), slog.String("cve", string(cveID)))
 		totalConversionsCount.Add(1)
 

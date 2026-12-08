@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"slices"
 	"sync"
 	"time"
@@ -58,11 +57,11 @@ func (r *Runner) now() time.Time {
 func (r *Runner) Run(ctx context.Context) error {
 	batchSize := r.Config.BatchSize
 	if batchSize <= 0 {
-		batchSize = 100
+		batchSize = 1
 	}
 	maxWorkers := r.Config.MaxWorkers
 	if maxWorkers <= 0 {
-		maxWorkers = 10
+		maxWorkers = 15
 	}
 
 	currentRun := r.now()
@@ -194,21 +193,29 @@ func (r *Runner) Run(ctx context.Context) error {
 	var allFailedIDs []string
 
 	for outcome := range outcomeCh {
+		prevMilestone := totalProcessed / 100
 		totalProcessed += outcome.processed
 		totalGenerated += outcome.generated
 		allFailedIDs = append(allFailedIDs, outcome.failedIDs...)
+		if totalProcessed/100 > prevMilestone {
+			logger.InfoContext(ctx, "Vanir signature generation progress",
+				slog.Int("processed", totalProcessed),
+				slog.Int("generated", totalGenerated),
+				slog.Int("failed", len(allFailedIDs)))
+		}
 	}
 
 	if fatalErr != nil {
 		return fatalErr
 	}
 
-	logger.InfoContext(ctx, "Finished Vanir signature generation",
-		slog.Int("processed", totalProcessed),
-		slog.Int("generated", totalGenerated))
-
 	slices.Sort(allFailedIDs)
 	uniqueFailedIDs := slices.Compact(allFailedIDs)
+
+	logger.InfoContext(ctx, "Finished Vanir signature generation",
+		slog.Int("processed", totalProcessed),
+		slog.Int("generated", totalGenerated),
+		slog.Int("failed", len(uniqueFailedIDs)))
 
 	if r.Config.DryRun {
 		logger.InfoContext(ctx, "Dry run: would have updated last_run", slog.Time("last_run", currentRun))
@@ -237,23 +244,23 @@ func (r *Runner) processBatch(ctx context.Context, batch []*osvschema.Vulnerabil
 		return 0, nil
 	}
 
-	logger.InfoContext(ctx, "Processing batch of vulnerabilities", slog.Int("count", len(batch)))
-
-	batchTempDir, err := os.MkdirTemp("", "vanir-batch-*")
-	if err != nil {
-		logger.ErrorContext(ctx, "Failed to create temporary directory for batch", slog.Any("error", err))
-		ids := make([]string, 0, len(batch))
-		for _, v := range batch {
-			ids = append(ids, v.GetId())
-		}
-
-		return 0, ids
+	if len(batch) == 1 {
+		logger.InfoContext(ctx, "Processing vulnerability", slog.String("id", batch[0].GetId()))
+	} else {
+		logger.InfoContext(ctx, "Processing batch of vulnerabilities", slog.Int("count", len(batch)))
 	}
-	defer os.RemoveAll(batchTempDir)
 
-	sigMap, err := r.Generator.GenerateBatch(ctx, batch, batchTempDir)
+	sigMap, err := r.Generator.GenerateBatch(ctx, batch)
 	if err != nil {
-		logger.ErrorContext(ctx, "Failed to generate Vanir signatures for batch", slog.Int("count", len(batch)), slog.Any("error", err))
+		if len(batch) == 1 {
+			logger.ErrorContext(ctx, "Failed to generate Vanir signatures",
+				slog.String("id", batch[0].GetId()),
+				slog.Any("error", err))
+		} else {
+			logger.ErrorContext(ctx, "Failed to generate Vanir signatures for batch",
+				slog.Int("count", len(batch)),
+				slog.Any("error", err))
+		}
 		ids := make([]string, 0, len(batch))
 		for _, v := range batch {
 			ids = append(ids, v.GetId())
@@ -289,6 +296,7 @@ func (r *Runner) processBatch(ctx context.Context, batch []*osvschema.Vulnerabil
 			continue
 		}
 		if updated {
+			logger.InfoContext(ctx, "Updated vulnerability with Vanir signatures", slog.String("id", id))
 			updatedCount++
 		}
 	}

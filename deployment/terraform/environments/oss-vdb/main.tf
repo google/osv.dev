@@ -46,7 +46,8 @@ module "osv_pipeline" {
     "cves",
   ]
 
-  create_oss_fuzz_subnet = true
+  create_oss_fuzz_subnet   = true
+  enable_workload_identity = true
 
   postgres_tier              = "db-perf-optimized-N-8"
   postgres_availability_type = "ZONAL"
@@ -57,6 +58,9 @@ module "osv" {
 
   project_id                       = "oss-vdb"
   worker_service_account_email     = module.osv_pipeline.worker_service_account_email
+  enable_workload_identity         = true
+  workload_identity_pool           = module.osv_pipeline.workload_identity_pool
+  backup_service_account_email     = module.osv_pipeline.backup_service_account_email
   deployment_service_account_email = "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com"
   frontend_deployer_service_account_emails = [
     "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com",
@@ -110,7 +114,8 @@ module "oss_fuzz" {
   oss_fuzz_export_bucket       = "oss-fuzz-osv-vulns"
 }
 
-# Production CI/CD deployment service account
+# Production CI/CD deployment service account (least-privilege bindings live in ci_iam.tf,
+# modules/osv_pipeline/iam.tf, modules/osv/frontend_iam.tf, and modules/oss_fuzz/iam.tf).
 resource "google_service_account" "deployment_service" {
   project      = "oss-vdb"
   account_id   = "deployment"
@@ -119,12 +124,6 @@ resource "google_service_account" "deployment_service" {
   lifecycle {
     prevent_destroy = true
   }
-}
-
-resource "google_project_iam_member" "deployment_service" {
-  project = "oss-vdb"
-  role    = "roles/editor"
-  member  = "serviceAccount:${google_service_account.deployment_service.email}"
 }
 
 # Cloud Router and NAT in us-central1 for private OSS-Fuzz workers cluster
@@ -162,6 +161,12 @@ module "k8s_cron_alert" {
   cronjob_name                     = each.value.metadata.name
   cronjob_expected_latency_minutes = lookup(each.value.metadata.labels, "cronLastSuccessfulTimeMins", null)
   notification_channel             = "projects/oss-vdb/notificationChannels/17648103713296264012"
+}
+
+# Monitoring (Plutono / GMP) static Ingress IP for monitoring.osv.dev
+resource "google_compute_global_address" "grafana_ingress_ip" {
+  project = "oss-vdb"
+  name    = "grafana-ingress-ip"
 }
 
 import {
@@ -202,6 +207,16 @@ output "postgres_primary_private_ip" {
 output "postgres_read_pool_private_ip" {
   description = "Private IP address of the Cloud SQL PostgreSQL read pool instance"
   value       = module.osv_api.read_pool_private_ip_address
+}
+
+output "vanir_sandbox_uri" {
+  description = "HTTPS URI of the untrusted Vanir sandbox Cloud Run service"
+  value       = module.osv.vanir_sandbox_uri
+}
+
+output "grafana_ingress_ip" {
+  description = "Global static IP address reserved for monitoring.osv.dev Ingress"
+  value       = google_compute_global_address.grafana_ingress_ip.address
 }
 
 terraform {

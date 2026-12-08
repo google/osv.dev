@@ -149,6 +149,51 @@ var (
 		[]string{"source", "rule_code", "severity"},
 	)
 
+	// CVEConversionOutcomesTotal tracks the latest CVE conversion outcome counts by converter (cve5, nvd) and outcome.
+	CVEConversionOutcomesTotal = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "osv_cve_conversion_outcomes",
+			Help: "Number of CVEs evaluated by vulnfeeds converters by converter and conversion outcome.",
+		},
+		[]string{"converter", "outcome"},
+	)
+
+	// CVERangeSourcesTotal tracks the distribution of extracted version range sources across CVE conversions.
+	CVERangeSourcesTotal = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "osv_cve_range_sources",
+			Help: "Number of CVEs using each version extraction source by converter.",
+		},
+		[]string{"converter", "source"},
+	)
+
+	// CVEReferenceTypesTotal tracks the count of classified OSV reference types across CVE conversions.
+	CVEReferenceTypesTotal = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "osv_cve_reference_types",
+			Help: "Number of classified OSV references by converter and reference type.",
+		},
+		[]string{"converter", "ref_type"},
+	)
+
+	// CVEResolvedRangesTotal tracks resolved vs. unresolved version ranges across CVE conversions.
+	CVEResolvedRangesTotal = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "osv_cve_resolved_ranges",
+			Help: "Number of resolved vs. unresolved version ranges extracted during CVE conversion by converter.",
+		},
+		[]string{"converter", "status"},
+	)
+
+	// CVECNAOutcomesTotal tracks per-CNA conversion outcomes for top Assigner CNAs.
+	CVECNAOutcomesTotal = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "osv_cve_cna_outcomes",
+			Help: "Number of CVEs per Assigner CNA and conversion outcome.",
+		},
+		[]string{"cna", "outcome"},
+	)
+
 	// GitterCommitsScannedTotal tracks the total number of Git commits scanned/evaluated by Gitter.
 	GitterCommitsScannedTotal = promauto.NewCounter(
 		prometheus.CounterOpts{
@@ -190,6 +235,24 @@ var (
 			Name: "osv_gitter_disk_total_bytes",
 			Help: "Total capacity in bytes of Gitter's persistent SSD cache disk.",
 		},
+	)
+
+	// GitterReposCached tracks the number of Git repositories cached on Gitter's persistent SSD disk.
+	GitterReposCached = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Name: "osv_gitter_repos_cached",
+			Help: "Number of Git repositories cached on Gitter's persistent SSD disk.",
+		},
+	)
+
+	// GitterCommitRangeSizeCommits tracks the distribution of commit counts returned per range request.
+	GitterCommitRangeSizeCommits = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name:    "osv_gitter_commit_range_size_commits",
+			Help:    "Distribution of the number of commits evaluated or returned per Gitter range request.",
+			Buckets: []float64{0, 1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 50000},
+		},
+		[]string{"operation"},
 	)
 )
 
@@ -345,4 +408,15 @@ func RecordGitterDataError(errType GitterErrorType) {
 // RecordGitterOperation records the duration and HTTP status class of a Gitter endpoint call.
 func RecordGitterOperation(operation string, status string, duration time.Duration) {
 	GitterOperationDurationSeconds.WithLabelValues(operation, status).Observe(duration.Seconds())
+}
+
+// RecordGitterCommitRangeSize records the number of commits returned by a Gitter range operation.
+func RecordGitterCommitRangeSize(operation string, commits int) {
+	if operation == "" {
+		operation = "unknown"
+	}
+	if commits < 0 {
+		commits = 0
+	}
+	GitterCommitRangeSizeCommits.WithLabelValues(operation).Observe(float64(commits))
 }

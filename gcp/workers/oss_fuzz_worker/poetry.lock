@@ -1505,7 +1505,7 @@ packaging-legacy = ">=23.0.post0"
 pygit2 = ">=1.14.0"
 pyyaml = ">=6.0"
 requests = ">=2.33"
-semver = ">=3.0"
+semver = ">=3.1.3"
 
 [package.source]
 type = "directory"
@@ -2113,14 +2113,14 @@ files = [
 
 [[package]]
 name = "semver"
-version = "3.1.2"
+version = "3.2.0"
 description = "Python helper for Semantic Versioning (https://semver.org)"
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "semver-3.1.2-py3-none-any.whl", hash = "sha256:45d107c3fa880910441dfab9d555046cba2829a25feeadfe4a1566439635c510"},
-    {file = "semver-3.1.2.tar.gz", hash = "sha256:bea193552413194252d33ff26ce0962b76669bd1c6fb17e8e203ac37f072feaf"},
+    {file = "semver-3.2.0-py3-none-any.whl", hash = "sha256:7a90434311f2d9914b1902490439d2c37b9477cd27958ff5f67021afa3e5db0b"},
+    {file = "semver-3.2.0.tar.gz", hash = "sha256:adf2c822d2d8908a1dce0121da7da6511851fbd33080e61da8d2ba1e0677e8f3"},
 ]
 
 [package.extras]

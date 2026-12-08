@@ -143,6 +143,32 @@ func TestIdentifyPossibleURLs(t *testing.T) {
 				{URL: "http://a.com"},
 			},
 		},
+		{
+			name: "filters generic registry and forge URLs",
+			cve: models.CVE5{
+				Containers: struct {
+					CNA models.CNA   `json:"cna"`
+					ADP []models.CNA `json:"adp,omitempty"`
+				}{
+					CNA: models.CNA{
+						Affected: []models.Affected{
+							{CollectionURL: "https://wordpress.org/plugins"},
+							{CollectionURL: "https://repo.hex.pm"},
+						},
+						References: []models.Reference{
+							{URL: "https://wordpress.org/plugins/"},
+							{URL: "https://github.com/"},
+							{URL: "https://wordpress.org/plugins/my-plugin/"},
+							{URL: "https://github.com/org/repo"},
+						},
+					},
+				},
+			},
+			expectedRefs: []models.Reference{
+				{URL: "https://wordpress.org/plugins/my-plugin/"},
+				{URL: "https://github.com/org/repo"},
+			},
+		},
 	}
 
 	for _, tc := range testCases {

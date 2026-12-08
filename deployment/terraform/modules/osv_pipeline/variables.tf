@@ -36,8 +36,8 @@ variable "postgres_availability_type" {
 
 variable "postgres_ipv4_enabled" {
   type        = bool
-  description = "Whether to assign a public IPv4 address to the primary Cloud SQL instance (keep true during rollout until osv-db-migrate and pg-tunnel are verified, then flip to false)."
-  default     = true
+  description = "Whether to assign a public IPv4 address to the primary Cloud SQL instance."
+  default     = false
 }
 
 variable "postgres_migration_subnetwork" {

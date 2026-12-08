@@ -122,7 +122,7 @@ unset PG_RO_PASS
 
 ### Cloud SQL PostgreSQL Schema Migrations & IAM Access
 
-Cloud SQL instances use `ssl_mode = "ENCRYPTED_ONLY"`; `osv-db-read-pool` is **private IP only** (`ipv4_enabled = false`), and `osv-db` defaults to `postgres_ipv4_enabled = true` only while `osv-db-migrate` and the `pg-tunnel` GKE deployment are rolled out and verified (flip `postgres_ipv4_enabled` to `false` once confirmed).
+Cloud SQL instances (`osv-db` and `osv-db-read-pool`) use `ssl_mode = "ENCRYPTED_ONLY"` and are **private IP only** (`ipv4_enabled = false`).
 
 Database schema migrations live in `go/internal/database/postgres/migrations/` and are managed with [goose](https://github.com/pressly/goose). Each commit to `master` builds `gcr.io/oss-vdb/goose-migrations:$COMMIT_SHA` (via `docker/goose/migrations.Dockerfile` layered on `gcr.io/oss-vdb/goose:latest`).
 

@@ -100,6 +100,7 @@ func isRemoteHostError(err error) bool {
 		// connection failures, drops, resets
 		"could not connect to server",
 		"failed to connect to",
+		"unable to connect to",
 		"connection reset by peer",
 		"recv failure",
 		// network timeouts
@@ -116,6 +117,7 @@ func isRemoteHostError(err error) bool {
 		"fetch-pack: invalid index-pack output",
 		// remote host unreachable
 		"is not responding",
+		"host is unreachable",
 		// dns failures
 		"could not resolve host",
 		"temporary failure in name resolution",
@@ -142,6 +144,7 @@ func isForbiddenError(err error) bool {
 
 	return errContainsAny(err,
 		"forbidden",
+		"access denied or repository not exported",
 	)
 }
 

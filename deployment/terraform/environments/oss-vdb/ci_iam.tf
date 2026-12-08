@@ -229,13 +229,15 @@ resource "google_project_iam_member" "pypa_triage_roles" {
 }
 
 # Least-privilege replacements for roles/editor on deployment@oss-vdb in oss-vdb.
-# Covers build-and-stage.yaml (build queue listing, GCR pushes, Cloud Deploy release creation),
+# Covers build-and-stage.yaml (build queue listing, GCR pushes, Cloud Deploy release creation
+# including gcloud's project-level storage.buckets.list staging-bucket ownership check),
 # deploy-prod.yaml (release promotion, image tagging, Cloud Build tarball download), and
 # sync-source-repo / sync-repo-allowlist (Datastore config syncs).
 resource "google_project_iam_member" "deployment_ci_roles" {
   for_each = toset([
     "roles/clouddeploy.releaser",
     "roles/cloudbuild.builds.viewer",
+    "roles/storage.bucketViewer",
   ])
 
   project = "oss-vdb"

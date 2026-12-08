@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
 - ../../base/core
 - ../../base/ksm
+- service-accounts.yaml
 
 patches:
 - path: backup.yaml

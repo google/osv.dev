@@ -30,6 +30,7 @@ module "osv_pipeline" {
   cluster_name                               = "workers"
   cluster_location                           = "us-west2-c"
   cluster_master_cidr                        = "172.16.0.64/28"
+  enable_workload_identity                   = true
   gitter_disk_name                           = "gitter-disk"
   gitter_disk_size_gb                        = 6144
   subnet_name                                = "osv-subnet"

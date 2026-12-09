@@ -16,6 +16,8 @@
 package models
 
 import (
+	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -23,6 +25,17 @@ import (
 const (
 	CVE5TimeFormat = "2006-01-02T15:04:05"
 )
+
+var validCVEIDRegex = regexp.MustCompile(`^CVE-\d{4}-\d+$`)
+
+// Validate checks that the CVEID matches the standard CVE-YYYY-NNNN format.
+func (c CVEID) Validate() error {
+	if !validCVEIDRegex.MatchString(string(c)) {
+		return fmt.Errorf("invalid CVE ID %q", string(c))
+	}
+
+	return nil
+}
 
 type ProblemTypes []struct {
 	Descriptions []struct {

@@ -229,13 +229,15 @@ resource "google_project_iam_member" "pypa_triage_roles" {
 }
 
 # Least-privilege replacements for roles/editor on deployment@oss-vdb in oss-vdb.
-# Covers build-and-stage.yaml (build queue listing, GCR pushes, Cloud Deploy release creation),
+# Covers build-and-stage.yaml (build queue listing, GCR pushes, Cloud Deploy release creation
+# including gcloud's project-level storage.buckets.list staging-bucket ownership check),
 # deploy-prod.yaml (release promotion, image tagging, Cloud Build tarball download), and
 # sync-source-repo / sync-repo-allowlist (Datastore config syncs).
 resource "google_project_iam_member" "deployment_ci_roles" {
   for_each = toset([
     "roles/clouddeploy.releaser",
     "roles/cloudbuild.builds.viewer",
+    "roles/storage.bucketViewer",
   ])
 
   project = "oss-vdb"
@@ -334,6 +336,7 @@ locals {
   deployment_clouddeploy_buckets = toset([
     "us-central1.deploy-artifacts.oss-vdb.appspot.com", # Default Cloud Deploy staging bucket
     "10a5ea01cd1a4f659b201a3fd34327dd_clouddeploy",     # osv-website pipeline
+    "1bd50f51528e480384e735bb2a160fed_clouddeploy",     # vanir-sandbox pipeline
     "412de0d7a45248b6a9453f552cc8fbd5_clouddeploy",     # gke-workers pipeline
     "8155813da176404e966a9eb57ac95478_clouddeploy",     # oss-fuzz-workers pipeline
     "e31333ee39a44a448a98045271f68c44_clouddeploy",     # osv-api pipeline

@@ -6,22 +6,12 @@ data:
   datasources.yaml: |
     apiVersion: 1
     datasources:
-      - name: GMP (Prod)
-        uid: gmp-prod
+      - name: GMP (Prometheus)
+        uid: gmp
         type: prometheus
         access: proxy
         url: http://127.0.0.1:9090
         isDefault: true
-        editable: false
-        jsonData:
-          httpMethod: POST
-          timeInterval: 15s
-      - name: GMP (Test)
-        uid: gmp-test
-        type: prometheus
-        access: proxy
-        url: http://127.0.0.1:9091
-        isDefault: false
         editable: false
         jsonData:
           httpMethod: POST

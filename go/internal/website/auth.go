@@ -21,14 +21,13 @@ import (
 )
 
 const (
-	sessionCookieName    = "osv_session"
-	oauthStateCookieName = "osv_oauth_state"
-	sessionDuration      = 7 * 24 * time.Hour
-	oauthStateDuration   = 10 * time.Minute
-	allowedHostedDomain  = "google.com"
+	sessionCookieName     = "osv_session"
+	oauthStateCookieName  = "osv_oauth_state"
+	sessionDuration       = 7 * 24 * time.Hour
+	oauthStateDuration    = 10 * time.Minute
+	allowedHostedDomain   = "google.com"
+	oauthNotConfiguredMsg = "OAuth credentials not configured. Set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, and GOOGLE_OAUTH_REDIRECT_URL env vars or enable BYPASS_OAUTH_FOR_LOCAL_DEV."
 )
-
-var errForbiddenAccount = errors.New("access restricted to verified @google.com accounts")
 
 // AuthConfig contains Google OAuth2 configuration.
 type AuthConfig struct {
@@ -48,24 +47,7 @@ type sessionPayload struct {
 func isAllowedGoogleEmail(email string) bool {
 	local, domain, ok := strings.Cut(email, "@")
 
-	return ok && local != "" && strings.TrimSpace(email) == email && strings.EqualFold(domain, allowedHostedDomain)
-}
-
-func validateGoogleIDTokenPayload(payload *idtoken.Payload, expectedAudience string) (string, error) {
-	if payload == nil || expectedAudience == "" || payload.Audience != expectedAudience {
-		return "", errors.New("invalid token audience")
-	}
-	if payload.Issuer != "https://accounts.google.com" && payload.Issuer != "accounts.google.com" {
-		return "", errors.New("invalid token issuer")
-	}
-	emailVerified, _ := payload.Claims["email_verified"].(bool)
-	hd, _ := payload.Claims["hd"].(string)
-	email, _ := payload.Claims["email"].(string)
-	if !emailVerified || hd != allowedHostedDomain || !isAllowedGoogleEmail(email) {
-		return "", errForbiddenAccount
-	}
-
-	return strings.ToLower(email), nil
+	return ok && local != "" && !strings.ContainsAny(local, " \t\r\n") && strings.EqualFold(domain, allowedHostedDomain)
 }
 
 func (s *Server) encryptCookie(payload sessionPayload) (string, error) {
@@ -166,11 +148,11 @@ func (s *Server) clearCookie(w http.ResponseWriter, name string) {
 	})
 }
 
-func (s *Server) isOAuthConfigured() bool {
-	return s.config.Auth.ClientID != "" && s.config.Auth.ClientSecret != "" && s.config.Auth.RedirectURL != ""
-}
-
 func (s *Server) oauthConfig() *oauth2.Config {
+	if s.config.Auth.ClientID == "" || s.config.Auth.ClientSecret == "" || s.config.Auth.RedirectURL == "" {
+		return nil
+	}
+
 	return &oauth2.Config{
 		ClientID:     s.config.Auth.ClientID,
 		ClientSecret: s.config.Auth.ClientSecret,
@@ -228,9 +210,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.isOAuthConfigured() {
+	conf := s.oauthConfig()
+	if conf == nil {
 		s.renderJSON(w, r, http.StatusInternalServerError, map[string]string{
-			"error": "OAuth credentials not configured. Set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, and GOOGLE_OAUTH_REDIRECT_URL env vars or enable BYPASS_OAUTH_FOR_LOCAL_DEV.",
+			"error": oauthNotConfiguredMsg,
 		})
 
 		return
@@ -255,7 +238,6 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conf := s.oauthConfig()
 	http.Redirect(w, r, conf.AuthCodeURL(state, oauth2.AccessTypeOffline), http.StatusFound)
 }
 
@@ -301,15 +283,15 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.isOAuthConfigured() {
+	conf := s.oauthConfig()
+	if conf == nil {
 		s.renderJSON(w, r, http.StatusInternalServerError, map[string]string{
-			"error": "OAuth credentials not configured. Set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, and GOOGLE_OAUTH_REDIRECT_URL env vars or enable BYPASS_OAUTH_FOR_LOCAL_DEV.",
+			"error": oauthNotConfiguredMsg,
 		})
 
 		return
 	}
 
-	conf := s.oauthConfig()
 	token, err := conf.Exchange(r.Context(), code)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "failed to exchange oauth code", "error", err)
@@ -339,20 +321,29 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	email, err := validateGoogleIDTokenPayload(payload, s.config.Auth.ClientID)
-	if err != nil {
-		logger.WarnContext(r.Context(), "rejected oauth id token", "error", err)
-		status, msg := http.StatusBadRequest, "Invalid token"
-		if errors.Is(err, errForbiddenAccount) {
-			status, msg = http.StatusForbidden, "Access restricted to verified @google.com accounts"
-		}
-		s.renderJSON(w, r, status, map[string]string{"error": msg})
+	if payload.Issuer != "https://accounts.google.com" && payload.Issuer != "accounts.google.com" {
+		logger.WarnContext(r.Context(), "invalid oauth id token issuer", "issuer", payload.Issuer)
+		s.renderJSON(w, r, http.StatusBadRequest, map[string]string{
+			"error": "Invalid token",
+		})
+
+		return
+	}
+
+	emailVerified, _ := payload.Claims["email_verified"].(bool)
+	hd, _ := payload.Claims["hd"].(string)
+	email, _ := payload.Claims["email"].(string)
+	if !emailVerified || hd != allowedHostedDomain || !isAllowedGoogleEmail(email) {
+		logger.WarnContext(r.Context(), "rejected non-google or unverified oauth account", "hd", hd, "email_verified", emailVerified)
+		s.renderJSON(w, r, http.StatusForbidden, map[string]string{
+			"error": "Access restricted to verified @google.com accounts",
+		})
 
 		return
 	}
 
 	if err := s.setEncryptedCookie(w, sessionCookieName, sessionPayload{
-		Email:     email,
+		Email:     strings.ToLower(email),
 		ExpiresAt: time.Now().Add(sessionDuration).Unix(),
 	}, sessionDuration); err != nil {
 		logger.ErrorContext(r.Context(), "failed to set session cookie", "error", err)

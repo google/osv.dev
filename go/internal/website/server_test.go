@@ -991,6 +991,9 @@ func TestTriageEndpoints(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("expected status 200 OK, got %d", rec.Code)
 		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "private, no-store" {
+			t.Errorf("expected Cache-Control 'private, no-store', got %q", cc)
+		}
 		if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 			t.Errorf("expected Content-Type application/json, got %q", ct)
 		}

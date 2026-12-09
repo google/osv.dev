@@ -1,29 +1,32 @@
 # IAM permissions for the GKE worker service account to access OSV-specific buckets and topics
 
+# Vulnfeeds converters write via osv-vulnfeeds (see workload_identity.tf);
+# osv-worker only needs read-only access (importer & custommetrics).
 resource "google_storage_bucket_iam_member" "worker_cve_osv_conversion" {
   count  = var.worker_service_account_email != "" ? 1 : 0
   bucket = google_storage_bucket.cve_osv_conversion.name
-  role   = "roles/storage.objectAdmin"
+  role   = "roles/storage.objectViewer"
   member = "serviceAccount:${var.worker_service_account_email}"
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "google_storage_bucket_iam_member" "worker_debian_osv_conversion" {
   count  = var.worker_service_account_email != "" ? 1 : 0
   bucket = google_storage_bucket.debian_osv_conversion_bucket.name
-  role   = "roles/storage.objectAdmin"
+  role   = "roles/storage.objectViewer"
   member = "serviceAccount:${var.worker_service_account_email}"
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "google_storage_bucket_iam_member" "worker_public_import_logs" {
   count  = var.worker_service_account_email != "" ? 1 : 0
   bucket = google_storage_bucket.osv_public_import_logs.name
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${var.worker_service_account_email}"
-}
-
-resource "google_storage_bucket_iam_member" "worker_backups" {
-  count  = var.worker_service_account_email != "" ? 1 : 0
-  bucket = google_storage_bucket.backups_bucket.name
   role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${var.worker_service_account_email}"
 }

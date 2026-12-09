@@ -510,25 +510,35 @@ func TestFindCanonicalLink_CachesErrors(t *testing.T) {
 	t.Cleanup(func() { BackoffBaseDelay = oldDelay })
 
 	t.Run("Caches 404 errors in memory", func(t *testing.T) {
-		var requests atomic.Int32
-		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			requests.Add(1)
-			w.WriteHeader(http.StatusNotFound)
-		}))
-		defer ts.Close()
+		for _, tc := range []struct {
+			name     string
+			newCache func() RepoTagsCache
+		}{
+			{name: "InMemoryRepoTagsCache", newCache: func() RepoTagsCache { return &InMemoryRepoTagsCache{} }},
+			{name: "LayeredRepoTagsCache", newCache: func() RepoTagsCache { return NewLayeredRepoTagsCache(&InMemoryRepoTagsCache{}, 8) }},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var requests atomic.Int32
+				ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					requests.Add(1)
+					w.WriteHeader(http.StatusNotFound)
+				}))
+				defer ts.Close()
 
-		cache := &InMemoryRepoTagsCache{}
-		for range 3 {
-			_, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
-			if err == nil {
-				t.Fatalf("expected error, got nil")
-			}
-			if IsRateLimit(err) {
-				t.Errorf("expected non-rate-limit error for 404, got %v", err)
-			}
-		}
-		if got := requests.Load(); got != 1 {
-			t.Errorf("expected 1 HTTP request, got %d", got)
+				cache := tc.newCache()
+				for range 3 {
+					_, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
+					if err == nil {
+						t.Fatalf("expected error, got nil")
+					}
+					if IsRateLimit(err) {
+						t.Errorf("expected non-rate-limit error for 404, got %v", err)
+					}
+				}
+				if got := requests.Load(); got != 1 {
+					t.Errorf("expected 1 HTTP request, got %d", got)
+				}
+			})
 		}
 	})
 
@@ -649,28 +659,37 @@ func TestFindCanonicalLink_CachesErrors(t *testing.T) {
 	})
 
 	t.Run("SetCanonicalLink clears cached error", func(t *testing.T) {
-		var requests atomic.Int32
-		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			requests.Add(1)
-			w.WriteHeader(http.StatusNotFound)
-		}))
-		defer ts.Close()
+		for _, tc := range []struct {
+			name     string
+			newCache func() RepoTagsCache
+		}{
+			{name: "InMemoryRepoTagsCache", newCache: func() RepoTagsCache { return &InMemoryRepoTagsCache{} }},
+			{name: "LayeredRepoTagsCache", newCache: func() RepoTagsCache { return NewLayeredRepoTagsCache(&InMemoryRepoTagsCache{}, 8) }},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(http.StatusNotFound)
+				}))
+				defer ts.Close()
 
-		cache := &InMemoryRepoTagsCache{}
-		if _, err := FindCanonicalLink(ts.URL, ts.Client(), cache); err == nil {
-			t.Fatalf("expected 404 error, got nil")
-		}
-		if err := cache.GetCanonicalLinkError(ts.URL); err == nil {
-			t.Fatalf("expected cached error to be stored")
-		}
+				cache := tc.newCache()
+				errCache := cache.(canonicalLinkErrorCache)
+				if _, err := FindCanonicalLink(ts.URL, ts.Client(), cache); err == nil {
+					t.Fatalf("expected 404 error, got nil")
+				}
+				if err := errCache.GetCanonicalLinkError(ts.URL); err == nil {
+					t.Fatalf("expected cached error to be stored")
+				}
 
-		cache.SetCanonicalLink(ts.URL, ts.URL+"/canonical")
-		if err := cache.GetCanonicalLinkError(ts.URL); err != nil {
-			t.Fatalf("expected SetCanonicalLink to clear cached error, got %v", err)
-		}
-		got, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
-		if err != nil || got != ts.URL+"/canonical" {
-			t.Errorf("FindCanonicalLink() = (%q, %v), want (%q, nil)", got, err, ts.URL+"/canonical")
+				cache.SetCanonicalLink(ts.URL, ts.URL+"/canonical")
+				if err := errCache.GetCanonicalLinkError(ts.URL); err != nil {
+					t.Fatalf("expected SetCanonicalLink to clear cached error, got %v", err)
+				}
+				got, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
+				if err != nil || got != ts.URL+"/canonical" {
+					t.Errorf("FindCanonicalLink() = (%q, %v), want (%q, nil)", got, err, ts.URL+"/canonical")
+				}
+			})
 		}
 	})
 }

@@ -385,6 +385,8 @@ type tagLRUEntry struct {
 // eviction for tag maps and positive/negative caching for invalid repo flags) in
 // front of a backing RepoTagsCache such as RedisRepoTagsCache.
 type LayeredRepoTagsCache struct {
+	canonicalLinkErrorStore
+
 	mu            sync.Mutex
 	backing       RepoTagsCache
 	maxTagEntries int
@@ -510,6 +512,7 @@ func (c *LayeredRepoTagsCache) SetCanonicalLink(repo string, canonicalLink strin
 	c.mu.Lock()
 	c.canonicalLink[repo] = canonicalLink
 	c.mu.Unlock()
+	c.clearCanonicalLinkError(repo)
 
 	c.backing.SetCanonicalLink(repo, canonicalLink)
 }
@@ -530,6 +533,7 @@ func (c *LayeredRepoTagsCache) GetCanonicalLink(repo string) (string, bool) {
 	c.mu.Lock()
 	c.canonicalLink[repo] = canonicalLink
 	c.mu.Unlock()
+	c.clearCanonicalLinkError(repo)
 
 	return canonicalLink, true
 }

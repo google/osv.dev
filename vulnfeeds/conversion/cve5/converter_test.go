@@ -143,6 +143,32 @@ func TestIdentifyPossibleURLs(t *testing.T) {
 				{URL: "http://a.com"},
 			},
 		},
+		{
+			name: "filters generic registry and forge URLs",
+			cve: models.CVE5{
+				Containers: struct {
+					CNA models.CNA   `json:"cna"`
+					ADP []models.CNA `json:"adp,omitempty"`
+				}{
+					CNA: models.CNA{
+						Affected: []models.Affected{
+							{CollectionURL: "https://wordpress.org/plugins"},
+							{CollectionURL: "https://repo.hex.pm"},
+						},
+						References: []models.Reference{
+							{URL: "https://wordpress.org/plugins/"},
+							{URL: "https://github.com/"},
+							{URL: "https://wordpress.org/plugins/my-plugin/"},
+							{URL: "https://github.com/org/repo"},
+						},
+					},
+				},
+			},
+			expectedRefs: []models.Reference{
+				{URL: "https://wordpress.org/plugins/my-plugin/"},
+				{URL: "https://github.com/org/repo"},
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -720,6 +746,23 @@ func TestFromCVE5_ReferencesDeterminism(t *testing.T) {
 		if diff := cmp.Diff(firstResult, vuln.References, protocmp.Transform()); diff != "" {
 			t.Fatalf("Iteration %d produced different references result:\n%s", i, diff)
 		}
+	}
+}
+
+func TestFromCVE5_NormalizesMalformedGitRepoRef(t *testing.T) {
+	t.Parallel()
+	cve := loadTestData(t, "CVE-2025-1110")
+	refs := identifyPossibleURLs(cve)
+	metrics := &models.ConversionMetrics{}
+	vuln := FromCVE5(cve, refs, metrics, "")
+
+	wantRefs := []*osvschema.Reference{
+		{Type: osvschema.Reference_PACKAGE, Url: "https://gitlab.com/gitlab-org/gitlab.git"},
+		{Type: osvschema.Reference_REPORT, Url: "https://gitlab.com/gitlab-org/gitlab/-/issues/517693"},
+		{Type: osvschema.Reference_REPORT, Url: "https://hackerone.com/reports/2972576"},
+	}
+	if diff := cmp.Diff(wantRefs, vuln.References, protocmp.Transform()); diff != "" {
+		t.Errorf("FromCVE5() references mismatch (-want +got):\n%s", diff)
 	}
 }
 

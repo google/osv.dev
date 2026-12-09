@@ -171,6 +171,18 @@
       "matchDatasources": [
         "docker"
       ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
       "matchManagers": [
         "dockerfile"
       ],
@@ -179,6 +191,15 @@
     {
       "matchFileNames": [
         "docker/**"
+      ],
+      "groupName": "docker"
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres"
       ],
       "groupName": "docker"
     },

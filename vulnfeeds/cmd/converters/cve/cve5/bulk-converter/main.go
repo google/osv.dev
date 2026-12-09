@@ -234,7 +234,7 @@ func worker(wg *sync.WaitGroup, jobs <-chan string, gcsHelper *gcs.Helper, outDi
 			}
 			if !metrics.Outcome.ShouldEmit(rejectFailed) {
 				if metrics.Outcome == models.Error {
-					logger.Error("Skipping OSV upload due to conversion error", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()), slog.Any("notes", metrics.Notes))
+					logger.Info("Skipping OSV upload due to conversion error", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()), slog.Any("notes", metrics.Notes))
 				} else {
 					logger.Info("Rejecting failed OSV record", slog.String("cve", string(cveID)), slog.String("outcome", metrics.Outcome.String()))
 				}

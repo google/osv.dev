@@ -70,7 +70,7 @@ moved {
   to   = google_project_iam_member.deployment_run_developer
 }
 
-# Cloud Deploy permissions to roll out osv-website and osv-api Cloud Run revisions
+# Cloud Deploy permissions to roll out osv-website, osv-api, and vanir-sandbox Cloud Run revisions
 # (roles/run.developer omits run.services.setIamPolicy / run.jobs.setIamPolicy).
 resource "google_project_iam_member" "deployment_run_developer" {
   count   = var.deployment_service_account_email != "" ? 1 : 0

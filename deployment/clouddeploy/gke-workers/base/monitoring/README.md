@@ -11,9 +11,8 @@ dashboards query them through a GMP frontend.
 >   Included from [`environments/oss-vdb-test/kustomization.yaml`](../../environments/oss-vdb-test/kustomization.yaml)
 >   and served at `https://monitoring.test.osv.dev`.
 > - [`environments/oss-vdb/monitoring/`](../../environments/oss-vdb/monitoring/kustomization.yaml):
->   Production overlay for `https://monitoring.osv.dev` (commented out in
->   [`environments/oss-vdb/kustomization.yaml`](../../environments/oss-vdb/kustomization.yaml)
->   until out-of-band IAP/IP/DNS prerequisites are applied).
+>   Included from [`environments/oss-vdb/kustomization.yaml`](../../environments/oss-vdb/kustomization.yaml)
+>   and served at `https://monitoring.osv.dev`.
 > - Pod scraping (`PodMonitoring`) lives separately in
 >   [`base/extra/worker_pod_monitoring.yaml`](../extra/worker_pod_monitoring.yaml), so GMP scrapes
 >   metrics in both `oss-vdb-test` and `oss-vdb` while `private` remains untouched.
@@ -25,7 +24,7 @@ flowchart LR
   svc["worker / recoverer / gitter / custommetrics<br/>:9090/metrics"] -->|PodMonitoring, 15s| gmp["GMP<br/>(Cloud Monitoring)"]
   ksm["kube-state-metrics"] -->|ClusterPodMonitoring| gmp
   gcp["GCP system metrics<br/>(Cloud Run, Pub/Sub)"] --> gmp
-  gmp --> fe["gmp-frontend sidecar(s)<br/>127.0.0.1:9090 (plus :9091 for oss-vdb-test)"]
+  gmp --> fe["gmp-frontend sidecar<br/>127.0.0.1:9090"]
   fe --> plutono["Plutono (Grafana 7.5 fork)<br/>behind IAP"]
 ```
 
@@ -43,19 +42,17 @@ flowchart LR
   costs down.
 - **Grafana**: [`grafana_deployment.yaml`](grafana_deployment.yaml) runs
   [Plutono](https://github.com/credativ/plutono), an Apache 2.0 fork of Grafana 7.5.
-  Configuration uses `PL_*` environment variables and `/etc/plutono/...` paths. In staging, a
-  `gmp-frontend` sidecar (`127.0.0.1:9090`) proxies PromQL queries to Cloud Monitoring for project
-  `oss-vdb-test`. In production
-  ([`environments/oss-vdb/monitoring/grafana_deployment.yaml`](../../environments/oss-vdb/monitoring/grafana_deployment.yaml)),
-  the primary `gmp-frontend` (`127.0.0.1:9090`) queries `oss-vdb` and a second `gmp-frontend-test`
-  sidecar (`127.0.0.1:9091`) queries `oss-vdb-test`.
-- **ServiceAccount / Workload Identity**: [`grafana_service_account.yaml`](grafana_service_account.yaml)
-  defines `ServiceAccount/grafana-sa` (referenced via `serviceAccountName: grafana-sa` in
-  `grafana_deployment.yaml`) and annotates it with `iam.gke.io/gcp-service-account` for
-  `osv-monitoring-sa@oss-vdb-test.iam.gserviceaccount.com` (overlaid in
-  [`environments/oss-vdb/monitoring/grafana_service_account.yaml`](../../environments/oss-vdb/monitoring/grafana_service_account.yaml)
-  to `osv-monitoring-sa@oss-vdb.iam.gserviceaccount.com`). On `GCE_METADATA` nodes this is a
-  harmless no-op; once `GKE_METADATA` is enabled, it binds Plutono to `osv-monitoring-sa`.
+  Configuration uses `PL_*` environment variables and `/etc/plutono/...` paths. A
+  `gmp-frontend` sidecar (`127.0.0.1:9090`) proxies PromQL queries to Cloud Monitoring for the
+  environment's GCP project (`oss-vdb-test` in staging; overlaid to `oss-vdb` in
+  [`environments/oss-vdb/monitoring/grafana_deployment.yaml`](../../environments/oss-vdb/monitoring/grafana_deployment.yaml)).
+- **ServiceAccount / Workload Identity**: Environment overlays patch `Deployment/grafana` to run as
+  `serviceAccountName: osv-monitoring`, which binds via GKE Workload Identity
+  ([`environments/oss-vdb-test/service-accounts.yaml`](../../environments/oss-vdb-test/service-accounts.yaml) /
+  [`environments/oss-vdb/service-accounts.yaml`](../../environments/oss-vdb/service-accounts.yaml))
+  to the read-only `osv-monitoring@<project>.iam.gserviceaccount.com` GSA (`roles/monitoring.viewer`).
+  On nodes without `GKE_METADATA` enabled yet, the pod temporarily falls back to the node's
+  `osv-worker` SA until Phase 2 (`enable_gke_metadata = true`) is rolled out.
 - **Access**: [`grafana_ingress.yaml`](grafana_ingress.yaml) puts the service behind IAP with a
   managed certificate (`monitoring.test.osv.dev` in staging; overlaid to `monitoring.osv.dev` with
   `grafana-ingress-ip` static IP in production). Plutono trusts the
@@ -67,8 +64,8 @@ flowchart LR
     `GMP (Prometheus)` (uid `gmp`, default) and `Cloud Monitoring` (uid `cloud-monitoring`) for
     `oss-vdb-test`. The production overlay in
     [`environments/oss-vdb/monitoring/grafana_datasources.yaml`](../../environments/oss-vdb/monitoring/grafana_datasources.yaml)
-    provides `GMP (Prod)` (uid `gmp-prod`, default), `GMP (Test)` (uid `gmp-test`), and
-    `Cloud Monitoring` (`defaultProject: oss-vdb`).
+    keeps the same `GMP (Prometheus)` datasource name/UID and switches `Cloud Monitoring`'s
+    `defaultProject` to `oss-vdb`.
   - [`configmaps/grafana_dashboards_prov.yaml`](configmaps/grafana_dashboards_prov.yaml) loads
     every JSON file in `/etc/plutono/dashboards`, polling every 10s, with `editable: false`.
   - [`kustomization.yaml`](kustomization.yaml) generates one `grafana-dashboard-*` ConfigMap per

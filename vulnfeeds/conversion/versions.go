@@ -425,14 +425,23 @@ func repo(u string) (string, error) {
 	return "", fmt.Errorf("Repo(): unsupported URL: %s", u)
 }
 
-// Commit returns the commit ID, the original tag (if resolved from a release tag URL),
-// and the version source from supported links.
-func Commit(u string, httpClient *http.Client) (string, string, models.VersionSource, error) {
-	return CommitWithCache(u, httpClient, nil)
+// isGitHubTagURL reports whether u looks like a GitHub release/tag URL (e.g. https://github.com/owner/repo/releases/tag/v1.0.0).
+func isGitHubTagURL(u string) bool {
+	parsedURL, err := url.Parse(u)
+	if err != nil {
+		return false
+	}
+	if parsedURL.Host != "github.com" {
+		return false
+	}
+	dir, tag := path.Split(strings.TrimSuffix(parsedURL.Path, "/"))
+
+	return strings.HasSuffix(dir, "tag/") && tag != ""
 }
 
-// CommitWithCache behaves like Commit, using cache when resolving release tag URLs.
-func CommitWithCache(u string, httpClient *http.Client, cache git.RepoTagsCache) (string, string, models.VersionSource, error) {
+// Commit returns the commit ID, the original tag (if resolved from a release tag URL),
+// and the version source from supported links.
+func Commit(u string, httpClient *http.Client, cache git.RepoTagsCache) (string, string, models.VersionSource, error) {
 	parsedURL, err := url.Parse(u)
 	if err != nil {
 		return "", "", models.VersionSourceNone, err
@@ -505,9 +514,15 @@ func CommitWithCache(u string, httpClient *http.Client, cache git.RepoTagsCache)
 	// Support for resolving a Github tag to a commit hash
 	// example: https://github.com/redis/redis/releases/tag/6.2.17
 	if parsedURL.Host == "github.com" {
-		possibleCommitHash, originalTag, err := resolveGitTag(parsedURL, u, gitSHA1Regex, httpClient, cache)
-		if possibleCommitHash != "" && err == nil {
-			return possibleCommitHash, originalTag, models.VersionSourceRefsTag, nil
+		dir, tag := path.Split(parsedURL.Path)
+		if strings.HasSuffix(dir, "tag/") && tag != "" {
+			possibleCommitHash, originalTag, err := resolveGitTag(parsedURL, u, gitSHA1Regex, httpClient, cache)
+			if err != nil {
+				return "", "", models.VersionSourceNone, err
+			}
+			if possibleCommitHash != "" {
+				return possibleCommitHash, originalTag, models.VersionSourceRefsTag, nil
+			}
 		}
 	}
 	// If we get to here, we've encountered an unsupported URL.
@@ -516,7 +531,7 @@ func CommitWithCache(u string, httpClient *http.Client, cache git.RepoTagsCache)
 
 func resolveGitTag(parsedURL *url.URL, u string, gitSHA1Regex *regexp.Regexp, httpClient *http.Client, cache git.RepoTagsCache) (string, string, error) {
 	directory, tag := path.Split(parsedURL.Path)
-	if !strings.HasSuffix(directory, "tag/") {
+	if !strings.HasSuffix(directory, "tag/") || tag == "" {
 		return "", "", errors.New("no tag found")
 	}
 	originalTag := tag
@@ -529,10 +544,15 @@ func resolveGitTag(parsedURL *url.URL, u string, gitSHA1Regex *regexp.Regexp, ht
 	if err != nil {
 		return "", "", err
 	}
+	if cache != nil {
+		if canonicalRepo, ok := cache.GetCanonicalLink(maybeRepoURL); ok {
+			maybeRepoURL = canonicalRepo
+		}
+	}
 
 	normalizedTags, err := git.NormalizeRepoTags(maybeRepoURL, cache, httpClient)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("failed to resolve tags for %s: %w", maybeRepoURL, err)
 	}
 
 	for t, nTag := range normalizedTags {
@@ -587,18 +607,33 @@ func ExtractGitCommit(link string, httpClient *http.Client, depth int, cache git
 		return "", "", "", models.VersionSourceNone, fmt.Errorf("max recursion depth exceeded for %s", link)
 	}
 
-	var commit string
 	r, err := Repo(link)
 	if err != nil {
 		return "", "", "", models.VersionSourceNone, err
 	}
 
-	c, tag, source, err := CommitWithCache(link, httpClient, cache)
+	// Canonicalize GitHub release tag URLs before resolving tags so redirected repos
+	// do not incur tag lookups on the old repository URL.
+	if isGitHubTagURL(link) {
+		possiblyDifferentLink, err := git.FindCanonicalLink(link, httpClient, cache)
+		if err != nil {
+			return "", "", "", models.VersionSourceNone, err
+		}
+		if possiblyDifferentLink != link {
+			return ExtractGitCommit(possiblyDifferentLink, httpClient, depth+1, cache)
+		}
+		commit, tag, source, err := Commit(link, httpClient, cache)
+		if err != nil {
+			return "", "", "", models.VersionSourceNone, err
+		}
+
+		return commit, r, tag, source, nil
+	}
+
+	commit, tag, source, err := Commit(link, httpClient, cache)
 	if err != nil {
 		return "", "", "", models.VersionSourceNone, err
 	}
-
-	commit = c
 
 	// If URL doesn't validate, treat it as linkrot.
 	possiblyDifferentLink, err := git.FindCanonicalLink(link, httpClient, cache)
@@ -1343,7 +1378,11 @@ func ReposFromReferences(cache *VPRepoCache, vp *VendorProduct, refs []models.Re
 			continue
 		}
 		// If the reference is a commit URL, the repo is inherently useful (but only if the repo still ultimately works).
-		_, _, _, err = CommitWithCache(ref.URL, httpClient, repoTagsCache)
+		_, _, _, err = Commit(ref.URL, httpClient, repoTagsCache)
+		if git.IsRateLimit(err) {
+			metrics.SetError(err)
+			return nil
+		}
 		// If it's any other repo-shaped URL, it's only useful if it has tags.
 		if isValid, _ := validateRepo(repo, err == nil, repoTagsCache, httpClient); !isValid {
 			continue

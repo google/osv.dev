@@ -506,73 +506,141 @@ func TestValidateAndCanonicalizeLink_Retries(t *testing.T) {
 
 func TestFindCanonicalLink_CachesErrors(t *testing.T) {
 	oldDelay := BackoffBaseDelay
+	oldTTL := canonicalLinkTransientErrorTTL
 	BackoffBaseDelay = 1 * time.Millisecond
-	t.Cleanup(func() { BackoffBaseDelay = oldDelay })
+	canonicalLinkTransientErrorTTL = 50 * time.Millisecond
+	t.Cleanup(func() {
+		BackoffBaseDelay = oldDelay
+		canonicalLinkTransientErrorTTL = oldTTL
+	})
 
-	t.Run("Caches 404 errors in memory", func(t *testing.T) {
-		for _, tc := range []struct {
-			name     string
-			newCache func() RepoTagsCache
-		}{
-			{name: "InMemoryRepoTagsCache", newCache: func() RepoTagsCache { return &InMemoryRepoTagsCache{} }},
-			{name: "LayeredRepoTagsCache", newCache: func() RepoTagsCache { return NewLayeredRepoTagsCache(&InMemoryRepoTagsCache{}, 8) }},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				var requests atomic.Int32
-				ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					requests.Add(1)
-					w.WriteHeader(http.StatusNotFound)
-				}))
-				defer ts.Close()
+	caches := []struct {
+		name     string
+		newCache func() RepoTagsCache
+	}{
+		{name: "InMemoryRepoTagsCache", newCache: func() RepoTagsCache { return &InMemoryRepoTagsCache{} }},
+		{name: "LayeredRepoTagsCache", newCache: func() RepoTagsCache { return NewLayeredRepoTagsCache(&InMemoryRepoTagsCache{}, 8) }},
+	}
 
-				cache := tc.newCache()
+	tests := []struct {
+		name               string
+		status             int
+		transportErr       error
+		wantRateLimit      bool
+		wantFirstCalls     int32
+		testTTLExpiry      bool
+		afterTTLStatus     int
+		wantCallsAfterTTL  int32
+		wantRecovered      bool
+		verifyCanonicalSet bool
+	}{
+		{
+			name:               "404 cached permanently and cleared by SetCanonicalLink",
+			status:             http.StatusNotFound,
+			wantFirstCalls:     1,
+			testTTLExpiry:      true,
+			afterTTLStatus:     http.StatusOK,
+			wantCallsAfterTTL:  1,
+			verifyCanonicalSet: true,
+		},
+		{
+			name:           "429 cached preserving IsRateLimit",
+			status:         http.StatusTooManyRequests,
+			wantRateLimit:  true,
+			wantFirstCalls: 1,
+		},
+		{
+			name:              "503 cached preserving IsRateLimit and expires after TTL",
+			status:            http.StatusServiceUnavailable,
+			wantRateLimit:     true,
+			wantFirstCalls:    4, // ValidateAndCanonicalizeLink retries 5xx 3 times on the initial call.
+			testTTLExpiry:     true,
+			afterTTLStatus:    http.StatusOK,
+			wantCallsAfterTTL: 5,
+			wantRecovered:     true,
+		},
+		{
+			name:              "timeout cached with transient TTL and retries after expiry",
+			transportErr:      &timeoutNetError{},
+			wantFirstCalls:    1,
+			testTTLExpiry:     true,
+			wantCallsAfterTTL: 2,
+		},
+	}
+
+	for _, tc := range tests {
+		for _, c := range caches {
+			t.Run(tc.name+"/"+c.name, func(t *testing.T) {
+				var calls atomic.Int32
+				var status atomic.Int32
+				status.Store(int32(tc.status))
+
+				var targetURL string
+				var client *http.Client
+				if tc.transportErr != nil {
+					targetURL = "https://example.com/slow"
+					client = &http.Client{
+						Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+							calls.Add(1)
+							return nil, tc.transportErr
+						}),
+					}
+				} else {
+					ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+						calls.Add(1)
+						w.WriteHeader(int(status.Load()))
+					}))
+					defer ts.Close()
+					targetURL = ts.URL
+					client = ts.Client()
+				}
+
+				cache := c.newCache()
 				for range 3 {
-					_, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
+					_, err := FindCanonicalLink(targetURL, client, cache)
 					if err == nil {
 						t.Fatalf("expected error, got nil")
 					}
-					if IsRateLimit(err) {
-						t.Errorf("expected non-rate-limit error for 404, got %v", err)
+					if IsRateLimit(err) != tc.wantRateLimit {
+						t.Fatalf("IsRateLimit(%v) = %v, want %v", err, IsRateLimit(err), tc.wantRateLimit)
 					}
 				}
-				if got := requests.Load(); got != 1 {
-					t.Errorf("expected 1 HTTP request, got %d", got)
+				if got := calls.Load(); got != tc.wantFirstCalls {
+					t.Fatalf("initial HTTP calls = %d, want %d", got, tc.wantFirstCalls)
+				}
+
+				if tc.testTTLExpiry {
+					status.Store(int32(tc.afterTTLStatus))
+					time.Sleep(75 * time.Millisecond)
+					got, err := FindCanonicalLink(targetURL, client, cache)
+					if tc.wantRecovered && (err != nil || got != targetURL) {
+						t.Fatalf("after TTL FindCanonicalLink() = (%q, %v), want (%q, nil)", got, err, targetURL)
+					}
+					if !tc.wantRecovered && err == nil {
+						t.Fatalf("after TTL expected error, got nil")
+					}
+					if got := calls.Load(); got != tc.wantCallsAfterTTL {
+						t.Fatalf("calls after TTL = %d, want %d", got, tc.wantCallsAfterTTL)
+					}
+				}
+
+				if tc.verifyCanonicalSet {
+					errCache := cache.(canonicalLinkErrorCache)
+					if errCache.GetCanonicalLinkError(targetURL) == nil {
+						t.Fatalf("expected cached error before SetCanonicalLink")
+					}
+					cache.SetCanonicalLink(targetURL, targetURL+"/canonical")
+					if err := errCache.GetCanonicalLinkError(targetURL); err != nil {
+						t.Fatalf("expected SetCanonicalLink to clear cached error, got %v", err)
+					}
+					got, err := FindCanonicalLink(targetURL, client, cache)
+					if err != nil || got != targetURL+"/canonical" {
+						t.Errorf("FindCanonicalLink() = (%q, %v), want (%q, nil)", got, err, targetURL+"/canonical")
+					}
 				}
 			})
 		}
-	})
-
-	t.Run("Caches 429 and 503 errors and preserves IsRateLimit", func(t *testing.T) {
-		for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
-			t.Run(http.StatusText(status), func(t *testing.T) {
-				var requests atomic.Int32
-				ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					requests.Add(1)
-					w.WriteHeader(status)
-				}))
-				defer ts.Close()
-
-				expectedRequests := int32(1)
-				if status == http.StatusServiceUnavailable {
-					expectedRequests = 4 // ValidateAndCanonicalizeLink retries 5xx 3 times on the first call.
-				}
-
-				cache := &InMemoryRepoTagsCache{}
-				for range 3 {
-					_, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
-					if err == nil {
-						t.Fatalf("expected error, got nil")
-					}
-					if !IsRateLimit(err) {
-						t.Errorf("expected IsRateLimit(err) == true for status %d, got false: %v", status, err)
-					}
-				}
-				if got := requests.Load(); got != expectedRequests {
-					t.Errorf("expected %d HTTP requests, got %d", expectedRequests, got)
-				}
-			})
-		}
-	})
+	}
 
 	t.Run("RedisRepoTagsCache satisfies canonicalLinkErrorCache", func(t *testing.T) {
 		var redisCache canonicalLinkErrorCache = &RedisRepoTagsCache{}
@@ -580,116 +648,6 @@ func TestFindCanonicalLink_CachesErrors(t *testing.T) {
 		redisCache.SetCanonicalLinkError("https://example.com/missing", sentinel, 0)
 		if got := redisCache.GetCanonicalLinkError("https://example.com/missing"); !errors.Is(got, sentinel) {
 			t.Errorf("GetCanonicalLinkError() = %v, want %v", got, sentinel)
-		}
-	})
-
-	t.Run("Transient error cache expires after TTL and re-queries", func(t *testing.T) {
-		oldTTL := canonicalLinkTransientErrorTTL
-		canonicalLinkTransientErrorTTL = 50 * time.Millisecond
-		t.Cleanup(func() { canonicalLinkTransientErrorTTL = oldTTL })
-
-		var requests atomic.Int32
-		var status atomic.Int32
-		status.Store(http.StatusServiceUnavailable)
-		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			requests.Add(1)
-			w.WriteHeader(int(status.Load()))
-		}))
-		defer ts.Close()
-
-		cache := &InMemoryRepoTagsCache{}
-		if _, err := FindCanonicalLink(ts.URL, ts.Client(), cache); err == nil {
-			t.Fatalf("expected initial 503 error, got nil")
-		}
-		afterFirst := requests.Load()
-
-		// Cached while within TTL.
-		if _, err := FindCanonicalLink(ts.URL, ts.Client(), cache); err == nil {
-			t.Fatalf("expected cached 503 error, got nil")
-		}
-		if got := requests.Load(); got != afterFirst {
-			t.Fatalf("expected cached error to prevent HTTP retry, got %d -> %d requests", afterFirst, got)
-		}
-
-		// After TTL expiry, server recovering to 200 succeeds and populates canonical link.
-		status.Store(http.StatusOK)
-		time.Sleep(75 * time.Millisecond)
-		got, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
-		if err != nil {
-			t.Fatalf("expected recovery after TTL expiry, got %v", err)
-		}
-		if got != ts.URL {
-			t.Errorf("canonical link = %q, want %q", got, ts.URL)
-		}
-		if requests.Load() != afterFirst+1 {
-			t.Errorf("expected 1 HTTP request after TTL expiry, got %d total (was %d)", requests.Load(), afterFirst)
-		}
-	})
-
-	t.Run("Timeout errors use transient TTL and expire", func(t *testing.T) {
-		oldTTL := canonicalLinkTransientErrorTTL
-		canonicalLinkTransientErrorTTL = 50 * time.Millisecond
-		t.Cleanup(func() { canonicalLinkTransientErrorTTL = oldTTL })
-
-		var calls atomic.Int32
-		client := &http.Client{
-			Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-				calls.Add(1)
-				return nil, &timeoutNetError{}
-			}),
-		}
-
-		cache := &InMemoryRepoTagsCache{}
-		for range 2 {
-			if _, err := FindCanonicalLink("https://example.com/slow", client, cache); err == nil {
-				t.Fatalf("expected timeout error, got nil")
-			}
-		}
-		if got := calls.Load(); got != 1 {
-			t.Fatalf("expected 1 transport call while cached, got %d", got)
-		}
-
-		time.Sleep(75 * time.Millisecond)
-		if _, err := FindCanonicalLink("https://example.com/slow", client, cache); err == nil {
-			t.Fatalf("expected timeout error after TTL expiry, got nil")
-		}
-		if got := calls.Load(); got != 2 {
-			t.Errorf("expected second transport call after TTL expiry, got %d", got)
-		}
-	})
-
-	t.Run("SetCanonicalLink clears cached error", func(t *testing.T) {
-		for _, tc := range []struct {
-			name     string
-			newCache func() RepoTagsCache
-		}{
-			{name: "InMemoryRepoTagsCache", newCache: func() RepoTagsCache { return &InMemoryRepoTagsCache{} }},
-			{name: "LayeredRepoTagsCache", newCache: func() RepoTagsCache { return NewLayeredRepoTagsCache(&InMemoryRepoTagsCache{}, 8) }},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					w.WriteHeader(http.StatusNotFound)
-				}))
-				defer ts.Close()
-
-				cache := tc.newCache()
-				errCache := cache.(canonicalLinkErrorCache)
-				if _, err := FindCanonicalLink(ts.URL, ts.Client(), cache); err == nil {
-					t.Fatalf("expected 404 error, got nil")
-				}
-				if err := errCache.GetCanonicalLinkError(ts.URL); err == nil {
-					t.Fatalf("expected cached error to be stored")
-				}
-
-				cache.SetCanonicalLink(ts.URL, ts.URL+"/canonical")
-				if err := errCache.GetCanonicalLinkError(ts.URL); err != nil {
-					t.Fatalf("expected SetCanonicalLink to clear cached error, got %v", err)
-				}
-				got, err := FindCanonicalLink(ts.URL, ts.Client(), cache)
-				if err != nil || got != ts.URL+"/canonical" {
-					t.Errorf("FindCanonicalLink() = (%q, %v), want (%q, nil)", got, err, ts.URL+"/canonical")
-				}
-			})
 		}
 	})
 }

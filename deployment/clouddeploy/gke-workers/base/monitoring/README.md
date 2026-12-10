@@ -25,7 +25,7 @@ flowchart LR
   ksm["kube-state-metrics"] -->|ClusterPodMonitoring| gmp
   gcp["GCP system metrics<br/>(Cloud Run, Pub/Sub)"] --> gmp
   gmp --> fe["gmp-frontend sidecar<br/>127.0.0.1:9090"]
-  fe --> grafana["Grafana 13 OSS<br/>behind IAP"]
+  fe --> grafana["Grafana 13<br/>behind IAP"]
 ```
 
 - **Metrics exposition**: [`go/internal/metrics`](../../../../../go/internal/metrics/) defines
@@ -41,7 +41,7 @@ flowchart LR
   avoid duplicating `pod` and `deployment` metrics already collected by GKE's managed KSM and to keep
   costs down.
 - **Grafana**: [`grafana_deployment.yaml`](grafana_deployment.yaml) runs
-  [Grafana OSS](https://github.com/grafana/grafana) (`grafana/grafana:13.4.0`).
+  [Grafana](https://github.com/grafana/grafana) (`grafana/grafana:13.4.0`).
   Configuration uses `GF_*` environment variables and `/etc/grafana/...` paths, with Grafana
   Unified Alerting and analytics disabled (`emptyDir` storage; alerts live in Cloud Monitoring). A
   `gmp-frontend` sidecar (`127.0.0.1:9090`) proxies PromQL queries to Cloud Monitoring for the

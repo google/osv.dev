@@ -164,7 +164,7 @@ module "k8s_cron_alert" {
   notification_channel             = "projects/oss-vdb/notificationChannels/17648103713296264012"
 }
 
-# Monitoring (Plutono / GMP) static Ingress IP for monitoring.osv.dev
+# Monitoring (Grafana / GMP) static Ingress IP for monitoring.osv.dev
 resource "google_compute_global_address" "grafana_ingress_ip" {
   project = "oss-vdb"
   name    = "grafana-ingress-ip"

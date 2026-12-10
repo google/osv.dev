@@ -9,7 +9,7 @@ spec:
       containers:
       - name: grafana
         env:
-        - name: PL_SERVER_ROOT_URL
+        - name: GF_SERVER_ROOT_URL
           value: "https://monitoring.osv.dev"
       - name: gmp-frontend
         env:

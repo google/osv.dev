@@ -3985,6 +3985,7 @@
           "modified": "<RFC3339 date with the year 2026>"
         },
         {"id": "DLA-3782-1", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "DLA-4976-1", "modified": "<RFC3339 date with the year 2026>"},
         {"id": "DSA-5055-1", "modified": "<RFC3339 date with the year 2026>"},
         {"id": "DSA-5650-1", "modified": "<RFC3339 date with the year 2026>"},
         {"id": "DSA-6442-1", "modified": "<RFC3339 date with the year 2026>"}

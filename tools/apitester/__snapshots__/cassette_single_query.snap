@@ -920,6 +920,135 @@
       ]
     },
     {
+      "id": "CURL-CVE-2026-111482",
+      "summary": "libssh2 known hosts prefix match",
+      "details": "When curl is built with libssh2, its host-key type selection can match a\n`[host]:port` entry in the known hosts file against a longer URL hostname\nwith the same prefix and port. This can select the wrong host-key algorithm\nand cause connection failures. Subsequent host-key verification still checks\nthe requested hostname, port and server key, rejecting mismatches by default.",
+      "aliases": ["CVE-2026-111482"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-09T08:00:00Z",
+      "database_specific": "<Any value>",
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {"introduced": "7.69.0"},
+                {"fixed": "8.14.4"},
+                {"introduced": "8.15.0"},
+                {"fixed": "8.16.3"},
+                {"introduced": "8.17.0"},
+                {"fixed": "8.20.3"},
+                {"introduced": "8.21.0"},
+                {"fixed": "8.24.0"}
+              ]
+            },
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl.git",
+              "events": [
+                {"introduced": "272282a05416e42d2cc4a847a31fd457bc6cc827"},
+                {"fixed": "a978dfa5e3acfa6c0c56fac3b8899b354b15b00f"}
+              ]
+            }
+          ],
+          "versions": 122,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "credits": [
+        {"name": "Samuel Henrique (samueloph)", "type": "FINDER"},
+        {"name": "Daniel Stenberg", "type": "REMEDIATION_DEVELOPER"}
+      ]
+    },
+    {
+      "id": "CURL-CVE-2026-111951",
+      "summary": "curl -OJ truncate without filename",
+      "details": "When `curl -O -J` encounters a `Content-Disposition:` header lacking a usable\n`filename=`, it can prematurely open and truncate an existing file whose name\nmatches the URL-derived output filename. If a later `Content-Disposition:`\nheader specifies that same filename, curl terminates with return code 23,\nbut the file has already been truncated, violating its documented no-overwrite\nbehavior.",
+      "aliases": ["CVE-2026-111951"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-09T08:00:00Z",
+      "database_specific": "<Any value>",
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {"introduced": "7.61.1"},
+                {"fixed": "8.14.4"},
+                {"introduced": "8.15.0"},
+                {"fixed": "8.16.3"},
+                {"introduced": "8.17.0"},
+                {"fixed": "8.20.3"},
+                {"introduced": "8.21.0"},
+                {"fixed": "8.24.0"}
+              ]
+            },
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl.git",
+              "events": [
+                {"introduced": "e78f2cfe56c39a6c32191c207aae683de0e9a042"},
+                {"fixed": "631ed306872956f86617df9b5664614e8a2dee54"}
+              ]
+            }
+          ],
+          "versions": 146,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "credits": [
+        {"name": "Mattéo Bezet-Torres", "type": "FINDER"},
+        {"name": "Mattéo Bezet-Torres", "type": "REMEDIATION_DEVELOPER"}
+      ]
+    },
+    {
+      "id": "CURL-CVE-2026-115528",
+      "summary": "wolfSSL TLS connect without cert",
+      "details": "With curl built against wolfSSL, curl successfully and without complaints\ncompletes a TLS 1.2 handshake with a server that sends no certificate at all\n(anonymous DH suite), without using `--insecure` or similar.",
+      "aliases": ["CVE-2026-115528"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-09T08:00:00Z",
+      "database_specific": "<Any value>",
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {"introduced": "7.21.5"},
+                {"fixed": "8.14.4"},
+                {"introduced": "8.15.0"},
+                {"fixed": "8.16.3"},
+                {"introduced": "8.17.0"},
+                {"fixed": "8.20.3"},
+                {"introduced": "8.21.0"},
+                {"fixed": "8.24.0"}
+              ]
+            },
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl.git",
+              "events": [
+                {"introduced": "a8f30fa555df6ac818fc113163579856b317826d"},
+                {"fixed": "51336038bf06d25c09f18aa8a55307fc78252d81"}
+              ]
+            }
+          ],
+          "versions": 260,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "credits": [
+        {"name": "Mattéo Bezet-Torres", "type": "FINDER"},
+        {"name": "Mattéo Bezet-Torres", "type": "REMEDIATION_DEVELOPER"}
+      ]
+    },
+    {
       "id": "CURL-CVE-2026-11856",
       "summary": "cross-origin Digest auth state leak",
       "details": "Successfully using libcurl to do a transfer to a specific HTTP origin\n(`hostA`) with **Digest** authentication and then changing the origin to a\ndifferent one (`hostB`) for a second transfer, reusing the same handle, makes\nlibcurl wrongly pass on the `Authorization:` header field meant for `hostA`,\nto `hostB`.",
@@ -1002,6 +1131,135 @@
       "schema_version": "1.9.2",
       "credits": [
         {"name": "alienowo on hackerone (AntAISecurityLab)", "type": "FINDER"},
+        {"name": "Daniel Stenberg", "type": "REMEDIATION_DEVELOPER"}
+      ]
+    },
+    {
+      "id": "CURL-CVE-2026-124332",
+      "summary": "Schannel user-specified TLS 1.3 is ignored in old Windows",
+      "details": "In old versions of Windows, libcurl with Schannel may ignore a user-specified\nTLS 1.3 minimum version requirement.\n\nIn Windows 10 and earlier, and in Windows Server 2019 and earlier, when\nlibcurl is built to use the native Windows TLS backend Schannel, and when\n`CURLOPT_SSLVERSION` or `CURLOPT_PROXY_SSLVERSION` is set to\n`CURL_SSLVERSION_TLSv1_3` without a maximum TLS version also set (or the\ncommand line tool's --tlsv1.3 without a maximum TLS version also set), then\nWindows Schannel attempts to negotiate the connection with any version of TLS\nthat is supported by Windows.\n\nThe most likely scenario here is that Schannel makes the connection with TLS\n1.2, but it may choose any other TLS version that it supports.",
+      "aliases": ["CVE-2026-124332"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-09T08:00:00Z",
+      "database_specific": "<Any value>",
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {"introduced": "7.62.0"},
+                {"fixed": "8.14.4"},
+                {"introduced": "8.15.0"},
+                {"fixed": "8.16.3"},
+                {"introduced": "8.17.0"},
+                {"fixed": "8.20.3"},
+                {"introduced": "8.21.0"},
+                {"fixed": "8.24.0"}
+              ]
+            },
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl.git",
+              "events": [
+                {"introduced": "2e5651a5ce0ee18d610cacfaa2b3ec5073a40c34"},
+                {"fixed": "bd4b600b0ce6124805ce2cfb2a7396326e0dc694"}
+              ]
+            }
+          ],
+          "versions": 144,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "credits": [
+        {"name": "Anthropic OSS Scanner", "type": "FINDER"},
+        {"name": "Jay Satiro", "type": "REMEDIATION_DEVELOPER"}
+      ]
+    },
+    {
+      "id": "CURL-CVE-2026-124334",
+      "summary": "SCP upload failure ignored",
+      "details": "With the libssh2 backend, an on-path attacker who holds no keys can cut the\nend off an SCP upload while curl `-T` still exits 0 and `curl_easy_perform()`\nreturns CURLE_OK, even with host key verification on.",
+      "aliases": ["CVE-2026-124334"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-09T08:00:00Z",
+      "database_specific": "<Any value>",
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {"introduced": "7.16.1"},
+                {"fixed": "8.14.4"},
+                {"introduced": "8.15.0"},
+                {"fixed": "8.16.3"},
+                {"introduced": "8.17.0"},
+                {"fixed": "8.20.3"},
+                {"introduced": "8.21.0"},
+                {"fixed": "8.24.0"}
+              ]
+            },
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl.git",
+              "events": [
+                {"introduced": "2147284cad624325f5b0034c2f394db62086d9e6"},
+                {"fixed": "4b25afa16e1e3708bcacb2cd343eb3d5c434be22"}
+              ]
+            }
+          ],
+          "versions": 308,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "credits": [
+        {"name": "Anthropic's OSS Scanner", "type": "FINDER"},
+        {"name": "Stefan Eissing", "type": "REMEDIATION_DEVELOPER"}
+      ]
+    },
+    {
+      "id": "CURL-CVE-2026-125700",
+      "summary": "borrowed header list duphandle UAF",
+      "details": "A flaw in libcurl makes use an already freed list of headers when the transfer\nfirst sent an email over SMTP or IMAP, the header list is cleared and then the\ncurl handle is duplicated.",
+      "aliases": ["CVE-2026-125700"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-09T08:00:00Z",
+      "database_specific": "<Any value>",
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {"introduced": "8.3.0"},
+                {"fixed": "8.14.4"},
+                {"introduced": "8.15.0"},
+                {"fixed": "8.16.3"},
+                {"introduced": "8.17.0"},
+                {"fixed": "8.20.3"},
+                {"introduced": "8.21.0"},
+                {"fixed": "8.24.0"}
+              ]
+            },
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl.git",
+              "events": [
+                {"introduced": "74b87a8af13a155c659227f5acfa78243a8b2aa6"},
+                {"fixed": "f26b3ac90bb343fe426cab40ed775dd661248502"}
+              ]
+            }
+          ],
+          "versions": 57,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "credits": [
+        {"name": "Özgün Kültekin", "type": "FINDER"},
         {"name": "Daniel Stenberg", "type": "REMEDIATION_DEVELOPER"}
       ]
     },
@@ -3841,12 +4099,14 @@
         "ALSA-2026:69125",
         "ALSA-2026:80511",
         "ALSA-2026:92368",
+        "SUSE-SU-2026:25173-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
         "SUSE-SU-2026:5071-1",
         "openSUSE-SU-2026:11230-1",
-        "openSUSE-SU-2026:22513-1"
+        "openSUSE-SU-2026:22513-1",
+        "openSUSE-SU-2026:22590-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -3910,6 +4170,7 @@
         "SUSE-SU-2026:22582-1",
         "SUSE-SU-2026:22709-1",
         "SUSE-SU-2026:22889-1",
+        "SUSE-SU-2026:25173-1",
         "SUSE-SU-2026:2925-1",
         "SUSE-SU-2026:2926-1",
         "SUSE-SU-2026:3043-1",
@@ -3918,7 +4179,8 @@
         "SUSE-SU-2026:5071-1",
         "openSUSE-SU-2026:11230-1",
         "openSUSE-SU-2026:21272-1",
-        "openSUSE-SU-2026:22513-1"
+        "openSUSE-SU-2026:22513-1",
+        "openSUSE-SU-2026:22590-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4046,11 +4308,13 @@
       "published": "2026-09-06T17:47:27.820Z",
       "related": [
         "ALSA-2026:102194",
+        "SUSE-SU-2026:25173-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
         "openSUSE-SU-2026:11696-1",
-        "openSUSE-SU-2026:22513-1"
+        "openSUSE-SU-2026:22513-1",
+        "openSUSE-SU-2026:22590-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -4184,12 +4448,14 @@
       "modified": "<RFC3339 date with the year 2026>",
       "published": "2026-09-06T17:47:43.523Z",
       "related": [
+        "SUSE-SU-2026:25173-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
         "SUSE-SU-2026:5071-1",
         "openSUSE-SU-2026:11696-1",
-        "openSUSE-SU-2026:22513-1"
+        "openSUSE-SU-2026:22513-1",
+        "openSUSE-SU-2026:22590-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5039,11 +5305,13 @@
       "modified": "<RFC3339 date with the year 2026>",
       "published": "2026-09-06T17:49:35.050Z",
       "related": [
+        "SUSE-SU-2026:25173-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
         "openSUSE-SU-2026:11696-1",
-        "openSUSE-SU-2026:22513-1"
+        "openSUSE-SU-2026:22513-1",
+        "openSUSE-SU-2026:22590-1"
       ],
       "database_specific": "<Any value>",
       "references": [
@@ -5403,12 +5671,14 @@
         "ALSA-2026:69125",
         "ALSA-2026:92368",
         "ALSA-2026:92907",
+        "SUSE-SU-2026:25173-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
         "SUSE-SU-2026:5071-1",
         "openSUSE-SU-2026:11230-1",
-        "openSUSE-SU-2026:22513-1"
+        "openSUSE-SU-2026:22513-1",
+        "openSUSE-SU-2026:22590-1"
       ],
       "database_specific": "<Any value>",
       "references": [

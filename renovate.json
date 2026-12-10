@@ -21,7 +21,8 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
-      "before 6am on wednesday"
+      "* 18-23 * * 2",
+      "* 0-9 * * 3"
     ]
   },
   "git-submodules": {

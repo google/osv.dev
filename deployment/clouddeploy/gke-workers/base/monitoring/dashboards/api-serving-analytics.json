@@ -1106,12 +1106,91 @@
       "type": "timeseries"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Full latency bucket distribution across selected Cloud Run API services (run_googleapis_com:request_latencies_bucket).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "id": 22,
+      "options": {
+        "calculate": false,
+        "cellGap": 1,
+        "color": {
+          "exponent": 0.5,
+          "fill": "dark-orange",
+          "mode": "scheme",
+          "reverse": false,
+          "scale": "exponential",
+          "scheme": "Spectral",
+          "steps": 64
+        },
+        "exemplars": {
+          "color": "rgba(255,0,255,0.7)"
+        },
+        "filterValues": {
+          "le": 1e-09
+        },
+        "legend": {
+          "show": true
+        },
+        "rowsFrame": {
+          "layout": "auto"
+        },
+        "tooltip": {
+          "mode": "single",
+          "showColorScale": false,
+          "yHistogram": true
+        },
+        "yAxis": {
+          "axisPlacement": "left",
+          "reverse": false,
+          "unit": "ms"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          },
+          "expr": "sum by (le) (rate(run_googleapis_com:request_latencies_bucket{service_name=~\"$service_name\", monitored_resource=\"cloud_run_revision\"}[$__rate_interval]))",
+          "format": "heatmap",
+          "legendFormat": "{{le}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Cloud Run API Request Latency Heatmap",
+      "type": "heatmap"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 25
+        "y": 33
       },
       "id": 103,
       "panels": [],
@@ -1180,7 +1259,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 34
       },
       "id": 30,
       "options": {
@@ -1282,7 +1361,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 26
+        "y": 34
       },
       "id": 31,
       "options": {
@@ -1333,7 +1412,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 42
       },
       "id": 104,
       "panels": [],
@@ -1349,21 +1428,17 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "thresholds"
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
           },
           "mappings": [],
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "unit": "reqps",
-          "decimals": 2
+          "unit": "reqps"
         },
         "overrides": []
       },
@@ -1371,12 +1446,23 @@
         "h": 8,
         "w": 10,
         "x": 0,
-        "y": 35
+        "y": 43
       },
       "id": 40,
       "options": {
-        "displayMode": "gradient",
-        "orientation": "horizontal",
+        "displayLabels": [
+          "percent"
+        ],
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "pieType": "donut",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -1384,7 +1470,11 @@
           "fields": "",
           "values": false
         },
-        "showUnfilled": true
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "single",
+          "sort": "desc"
+        }
       },
       "pluginVersion": "13.4.0",
       "targets": [
@@ -1400,7 +1490,7 @@
         }
       ],
       "title": "Total Request Share by Endpoint Method (Selected Range Rate)",
-      "type": "bargauge"
+      "type": "piechart"
     },
     {
       "datasource": null,
@@ -1408,7 +1498,7 @@
         "h": 8,
         "w": 14,
         "x": 10,
-        "y": 35
+        "y": 43
       },
       "id": 41,
       "options": {

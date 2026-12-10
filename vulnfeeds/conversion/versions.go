@@ -694,8 +694,8 @@ func processExtractedVersion(version string) string {
 }
 
 var (
-	textRangePattern             = regexp.MustCompile(`(?i)(?:([vV]?[0-9][\w.+\-]*)\s+)?(through|before|prior\s+to|earlier\s+than|up\s+to(?:\s+and\s+including)?|fixed\s+in|patched\s+in|resolved\s+in|versions?\s*<=?)\s+(?:versions?\s+)?[vV]?([0-9][\w.+\-]*)`)
-	textTrailingInclusivePattern = regexp.MustCompile(`(?i)\b[vV]?([0-9]+(?:\.[0-9a-zA-Z.+\-]+)+)\s+and\s+(?:earlier|before|below|prior|older)\b`)
+	textRangePattern             = regexp.MustCompile(`(?i)(?:([vV]?[0-9][\w.+\-]*)\s+)?(through|before|prior\s+to|earlier\s+than|below|up\s+to(?:\s+and\s+including)?|fixed\s+in|patched\s+in|resolved\s+in|versions?\s*<=?)\s+(?:versions?\s+)?[vV]?([0-9][\w.+\-]*)`)
+	textTrailingInclusivePattern = regexp.MustCompile(`(?i)\b[vV]?([0-9]+(?:\.[0-9a-zA-Z.+\-]+)+)\s+(?:and|or)\s+(?:earlier|before|below|prior|older)\b`)
 	textBeforeCommitPattern      = regexp.MustCompile(`(?i)\b(?:before|prior\s+to|fixed\s+in)\s+commits?\s+([0-9a-f]{7,40})\b`)
 	textThroughCommitPattern     = regexp.MustCompile(`(?i)\b(?:through|up\s+to|at|in)\s+commits?\s+([0-9a-f]{7,40})\b`)
 	textVulnerableCommitPattern  = regexp.MustCompile(`(?i)\b([0-9a-f]{7,40})\s+(?:is\s+vulnerable|l?contains\s+a\b|has\s+a\b)`)
@@ -741,12 +741,17 @@ func ExtractVersionsFromText(validVersions []string, text string, metrics *model
 
 	// 2. Match leading/infix relative version phrases:
 	//  - x.x.x before/through x.x.x
-	//  - before/through/prior to/earlier than/up to/fixed in x.x.x
+	//  - before/through/prior to/earlier than/below/up to/fixed in x.x.x
 	matches := textRangePattern.FindAllStringSubmatch(text, -1)
 	for _, match := range matches {
 		introduced := processExtractedVersion(strings.TrimLeft(match[1], "vV"))
 		target := processExtractedVersion(match[3])
 		if target == "" || isLikelyGitSHA(target) {
+			continue
+		}
+		// "below" is often used for plain quantities ("below 100 bytes"),
+		// so only accept a dotted version after it.
+		if strings.EqualFold(match[2], "below") && !strings.Contains(target, ".") {
 			continue
 		}
 
@@ -795,7 +800,7 @@ func ExtractVersionsFromText(validVersions []string, text string, metrics *model
 		})
 	}
 
-	// 3. Match trailing inclusive bounds (e.g., "25.11 and before", "3.0.1 and earlier").
+	// 3. Match trailing inclusive bounds (e.g., "25.11 and before", "3.0.1 or older").
 	for _, match := range textTrailingInclusivePattern.FindAllStringSubmatch(text, -1) {
 		target := cleanVersion(processExtractedVersion(match[1]))
 		if target == "" {

@@ -1560,32 +1560,58 @@
       "panel-41": {
         "kind": "Panel",
         "spec": {
-          "id": 41,
-          "title": "Cloud Logging API Analytics (Top Ecosystems, Vuln IDs & Errors)",
-          "description": "Direct GCP Cloud Logs Explorer and Log Analytics links for ecosystem breakdown, top queried Vuln IDs, and error triage.",
-          "links": [],
           "data": {
             "kind": "QueryGroup",
             "spec": {
-              "queries": [],
-              "transformations": [],
-              "queryOptions": {}
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "cloud-logging"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "queryText": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=~\"^(${service_name:pipe})$\" AND severity>=ERROR"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
             }
           },
+          "description": "Live Google Cloud Logging error stream for selected Cloud Run API services ($service_name), synced to the dashboard time range.",
+          "id": 41,
+          "links": [],
+          "title": "Cloud Run API Error Logs (severity >= ERROR)",
           "vizConfig": {
+            "group": "logs",
             "kind": "VizConfig",
-            "group": "text",
-            "version": "13.4.0",
             "spec": {
-              "options": {
-                "content": "### Cloud Logging API Analytics & Request Triage\nInline Cloud Logging panels require Grafana >= 8.5 (`googlecloud-logging-datasource`); use the pre-filtered Cloud Logs Explorer links below to inspect ecosystem breakdowns, Top Queried Vuln IDs, batch query counts, and timeouts/errors:\n\n- **QueryAffected Requests (Ecosystem / PURL / Commit Breakdown)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22QueryAffected%22?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22QueryAffected%22?project=oss-vdb-test)\n- **QueryAffectedBatch Requests (Batch Sizes & Ecosystems)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend-batch%22%0AjsonPayload.message%3D%22QueryAffectedBatch%22?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend-batch%22%0AjsonPayload.message%3D%22QueryAffectedBatch%22?project=oss-vdb-test)\n- **DetermineVersion Calls & Hash Counts**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22DetermineVersion%20called%22?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22DetermineVersion%20called%22?project=oss-vdb-test)\n- **API 5xx Errors, Timeouts & Hydration Failures (`severity >= ERROR`)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D~%22%5Eosv-grpc%22%0Aseverity%3E%3DERROR?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D~%22%5Eosv-grpc%22%0Aseverity%3E%3DERROR?project=oss-vdb-test)\n- **ESPv2 Access Logs (`GetVulnById` Top Vulns via Log Analytics / SQL)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/analytics?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/analytics?project=oss-vdb-test)",
-                "mode": "markdown"
-              },
               "fieldConfig": {
                 "defaults": {},
                 "overrides": []
+              },
+              "options": {
+                "dedupStrategy": "none",
+                "enableInfiniteScrolling": false,
+                "enableLogDetails": true,
+                "prettifyLogMessage": true,
+                "showCommonLabels": false,
+                "showLabels": true,
+                "showTime": true,
+                "sortOrder": "Descending",
+                "wrapLogMessage": true
               }
-            }
+            },
+            "version": "13.4.0"
           }
         }
       },
@@ -2112,7 +2138,7 @@
                                   "x": 0,
                                   "y": 0,
                                   "width": 10,
-                                  "height": 8,
+                                  "height": 10,
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-40"
@@ -2125,7 +2151,7 @@
                                   "x": 10,
                                   "y": 0,
                                   "width": 14,
-                                  "height": 8,
+                                  "height": 10,
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-41"

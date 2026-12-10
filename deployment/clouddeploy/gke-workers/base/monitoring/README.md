@@ -51,7 +51,8 @@ flowchart LR
   `serviceAccountName: osv-monitoring`, which binds via GKE Workload Identity
   ([`environments/oss-vdb-test/service-accounts.yaml`](../../environments/oss-vdb-test/service-accounts.yaml) /
   [`environments/oss-vdb/service-accounts.yaml`](../../environments/oss-vdb/service-accounts.yaml))
-  to the read-only `osv-monitoring@<project>.iam.gserviceaccount.com` GSA (`roles/monitoring.viewer`).
+  to the read-only `osv-monitoring@<project>.iam.gserviceaccount.com` GSA (`roles/monitoring.viewer`
+  and `roles/logging.viewer`).
   On nodes without `GKE_METADATA` enabled yet, the pod temporarily falls back to the node's
   `osv-worker` SA until Phase 2 (`enable_gke_metadata = true`) is rolled out.
 - **Access**: [`grafana_ingress.yaml`](grafana_ingress.yaml) puts the service behind IAP with a
@@ -62,10 +63,11 @@ flowchart LR
   the `Viewer` role. The login form and anonymous access are disabled.
 - **Provisioning**:
   - [`configmaps/grafana_datasources.yaml`](configmaps/grafana_datasources.yaml) defines
-    `GMP (Prometheus)` (uid `gmp`, default) and `Cloud Monitoring` (uid `cloud-monitoring`) for
-    `oss-vdb-test`. The production overlay in
+    `GMP (Prometheus)` (uid `gmp`, default), `Cloud Monitoring` (uid `cloud-monitoring`), and
+    `Google Cloud Logging` (uid `cloud-logging`, backed by `googlecloud-logging-datasource` installed
+    via `GF_INSTALL_PLUGINS`) for `oss-vdb-test`. The production overlay in
     [`environments/oss-vdb/monitoring/grafana_datasources.yaml`](../../environments/oss-vdb/monitoring/grafana_datasources.yaml)
-    keeps the same `GMP (Prometheus)` datasource name/UID and switches `Cloud Monitoring`'s
+    keeps the same datasource names/UIDs and switches `Cloud Monitoring` and `Google Cloud Logging`'s
     `defaultProject` to `oss-vdb`.
   - [`configmaps/grafana_dashboards_prov.yaml`](configmaps/grafana_dashboards_prov.yaml) loads
     every JSON file in `/etc/grafana/dashboards`, polling every 10s, with `editable: false`.

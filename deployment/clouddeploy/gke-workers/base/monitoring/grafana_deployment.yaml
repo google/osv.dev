@@ -63,13 +63,22 @@ spec:
           value: "false"
         - name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES
           value: "false"
+        - name: GF_INSTALL_PLUGINS
+          value: "googlecloud-logging-datasource 1.9.0"
         resources:
           requests:
             cpu: 250m
             memory: 512Mi
           limits:
             cpu: 1000m
-            memory: 1Gi
+            memory: 1536Mi
+        startupProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           httpGet:
             path: /api/health

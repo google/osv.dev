@@ -59,6 +59,14 @@ datasources:
     jsonData:
       authenticationType: gce
       defaultProject: $GCP_PROJECT
+  - name: Google Cloud Logging
+    uid: cloud-logging
+    type: googlecloud-logging-datasource
+    access: proxy
+    editable: true
+    jsonData:
+      authenticationType: gce
+      defaultProject: $GCP_PROJECT
 EOF
 
 # Extract dashboards.yaml provider
@@ -124,6 +132,7 @@ docker run --rm \
   -e GF_ANALYTICS_REPORTING_ENABLED="false" \
   -e GF_ANALYTICS_CHECK_FOR_UPDATES="false" \
   -e GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES="false" \
+  -e GF_INSTALL_PLUGINS="googlecloud-logging-datasource 1.9.0" \
   -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/keys/adc.json \
   -v "$TMP_DIR/adc.json:/tmp/keys/adc.json:ro" \
   -v "$TMP_DIR/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro" \

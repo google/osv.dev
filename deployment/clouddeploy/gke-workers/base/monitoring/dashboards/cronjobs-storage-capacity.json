@@ -1722,7 +1722,7 @@
         "kind": "Panel",
         "spec": {
           "id": 32,
-          "title": "Batch Jobs & Storage Operations Reference",
+          "title": "Key GCS Buckets Reference",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1738,7 +1738,7 @@
             "version": "13.4.0",
             "spec": {
               "options": {
-                "content": "### CronJob Triage & Key GCS Buckets Reference\n- **Failed CronJob Pod Logs (`severity >= ERROR`)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22k8s_container%22%0Aseverity%3E%3DERROR?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22k8s_container%22%0Aseverity%3E%3DERROR?project=oss-vdb-test)\n- **GCP Cloud Storage Browser**: [Prod (`oss-vdb`)](https://console.cloud.google.com/storage/browser?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/storage/browser?project=oss-vdb-test)\n\n| Bucket Role | Prod (`oss-vdb`) | Staging (`oss-vdb-test`) | Public? |\n| :--- | :--- | :--- | :--- |\n| Vulnerability Exports (`all.zip`, per-eco) | `osv-vulnerabilities` | `osv-test-vulnerabilities` | Yes |\n| CVE Conversion Staging & CNA Scorecards | `cve-osv-conversion` | `osv-test-cve-osv-conversion` | Yes (prod) |\n| Debian Converted Feed | `debian-osv` | `osv-test-debian-osv` | Yes (prod) |\n| AffectedCommits Daily Backups | `osv-affected-commits` | `osv-test-affected-commits` | No |\n| Datastore Scheduled Backups | `osv-backup` | `osv-test-backup` | No |",
+                "content": "### Key GCS Buckets Reference\n\n| Bucket Role | Prod (`oss-vdb`) | Staging (`oss-vdb-test`) | Public? |\n| :--- | :--- | :--- | :--- |\n| Vulnerability Exports (`all.zip`, per-eco) | `osv-vulnerabilities` | `osv-test-vulnerabilities` | Yes |\n| CVE Conversion Staging & CNA Scorecards | `cve-osv-conversion` | `osv-test-cve-osv-conversion` | Yes (prod) |\n| Debian Converted Feed | `debian-osv` | `osv-test-debian-osv` | Yes (prod) |\n| AffectedCommits Daily Backups | `osv-affected-commits` | `osv-test-affected-commits` | No |\n| Datastore Scheduled Backups | `osv-backup` | `osv-test-backup` | No |",
                 "mode": "markdown"
               },
               "fieldConfig": {
@@ -2105,6 +2105,64 @@
             "version": "13.4.0"
           }
         }
+      },
+      "panel-33": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "cloud-logging"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "queryText": "resource.type=\"k8s_container\" AND severity>=ERROR"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Live Google Cloud Logging error stream across GKE containers in the active project, synced to the dashboard time range.",
+          "id": 33,
+          "links": [],
+          "title": "GKE Batch & Container Error Logs (severity >= ERROR)",
+          "vizConfig": {
+            "group": "logs",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": []
+              },
+              "options": {
+                "dedupStrategy": "none",
+                "enableInfiniteScrolling": false,
+                "enableLogDetails": true,
+                "prettifyLogMessage": true,
+                "showCommonLabels": false,
+                "showLabels": true,
+                "showTime": true,
+                "sortOrder": "Descending",
+                "wrapLogMessage": true
+              }
+            },
+            "version": "13.4.0"
+          }
+        }
       }
     },
     "layout": {
@@ -2447,14 +2505,27 @@
                               {
                                 "kind": "GridLayoutItem",
                                 "spec": {
-                                  "x": 0,
-                                  "y": 0,
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-33"
+                                  },
+                                  "height": 10,
                                   "width": 24,
-                                  "height": 8,
+                                  "x": 0,
+                                  "y": 0
+                                }
+                              },
+                              {
+                                "kind": "GridLayoutItem",
+                                "spec": {
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-32"
-                                  }
+                                  },
+                                  "height": 6,
+                                  "width": 24,
+                                  "x": 0,
+                                  "y": 10
                                 }
                               }
                             ]

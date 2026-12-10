@@ -1836,7 +1836,7 @@
         ]
       },
       "gridPos": {
-        "h": 7,
+        "h": 10,
         "w": 12,
         "x": 0,
         "y": 51
@@ -1886,21 +1886,42 @@
       "type": "piechart"
     },
     {
-      "datasource": null,
+      "datasource": {
+        "type": "googlecloud-logging-datasource",
+        "uid": "cloud-logging"
+      },
+      "description": "Live Cloud Logging stream for Gitter (severity >= ERROR) and Recoverer (severity >= WARNING). Runbook: when persistent bad_repo_url / fetch_error spikes occur for a fixed upstream repo, flush invalid_repo:* keys in Redis via an ephemeral redis:alpine pod.",
       "gridPos": {
-        "h": 7,
+        "h": 10,
         "w": 12,
         "x": 12,
         "y": 51
       },
       "id": 33,
       "options": {
-        "content": "### Gitter & Recoverer Error Triage (Cloud Logging)\nUse these pre-filtered Google Cloud Logs Explorer links for inspecting Git clone/fetch failures, `bad_hash`/`bad_repo_url` records, or recoverer retries:\n\n- **Gitter Container Errors (`severity >= ERROR`)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22k8s_container%22%0Aresource.labels.container_name%3D%22gitter%22%0Aseverity%3E%3DERROR?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22k8s_container%22%0Aresource.labels.container_name%3D%22gitter%22%0Aseverity%3E%3DERROR?project=oss-vdb-test)\n- **Recoverer Container Errors & Warnings (`severity >= WARNING`)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22k8s_container%22%0Aresource.labels.container_name%3D%22recoverer%22%0Aseverity%3E%3DWARNING?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22k8s_container%22%0Aresource.labels.container_name%3D%22recoverer%22%0Aseverity%3E%3DWARNING?project=oss-vdb-test)\n- **Invalid Repo Cache Clear Runbook**: When persistent `bad_repo_url` / `fetch_error` spikes occur for a fixed upstream repo, flush the `invalid_repo:*` keys in Redis via an ephemeral `redis:alpine` pod.",
-        "mode": "markdown"
+        "dedupStrategy": "none",
+        "enableInfiniteScrolling": false,
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
       },
       "pluginVersion": "13.4.0",
-      "title": "Gitter & Recoverer Logs Explorer Links",
-      "type": "text"
+      "targets": [
+        {
+          "datasource": {
+            "type": "googlecloud-logging-datasource",
+            "uid": "cloud-logging"
+          },
+          "queryText": "resource.type=\"k8s_container\" AND ((resource.labels.container_name=\"gitter\" AND severity>=ERROR) OR (resource.labels.container_name=\"recoverer\" AND severity>=WARNING))",
+          "refId": "A"
+        }
+      ],
+      "title": "Gitter & Recoverer Error Logs (Cloud Logging)",
+      "type": "logs"
     }
   ],
   "refresh": "30s",

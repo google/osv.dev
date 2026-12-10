@@ -22,7 +22,7 @@ resource "google_service_account" "monitoring_sa" {
   project      = var.project_id
   account_id   = "osv-monitoring"
   display_name = "OSV Monitoring Workload Identity SA"
-  description  = "Read-only Workload Identity SA for Grafana GMP frontend and custom-metrics-stackdriver-adapter (monitoring.viewer only)."
+  description  = "Read-only Workload Identity SA for Grafana GMP frontend, inline Cloud Logging queries, and custom-metrics-stackdriver-adapter (monitoring.viewer and logging.viewer only)."
 }
 
 locals {
@@ -108,11 +108,18 @@ resource "google_storage_bucket_iam_member" "backup_affected_commits_bucket" {
   member = "serviceAccount:${google_service_account.backup_sa[0].email}"
 }
 
-# --- osv-monitoring (read-only Cloud Monitoring / GMP queries) ---
+# --- osv-monitoring (read-only Cloud Monitoring / GMP & Cloud Logging queries) ---
 
 resource "google_project_iam_member" "monitoring_viewer" {
   count   = var.enable_workload_identity ? 1 : 0
   project = var.project_id
   role    = "roles/monitoring.viewer"
+  member  = "serviceAccount:${google_service_account.monitoring_sa[0].email}"
+}
+
+resource "google_project_iam_member" "monitoring_logging_viewer" {
+  count   = var.enable_workload_identity ? 1 : 0
+  project = var.project_id
+  role    = "roles/logging.viewer"
   member  = "serviceAccount:${google_service_account.monitoring_sa[0].email}"
 }

@@ -204,6 +204,7 @@ To save time during development, you can run specific tests instead of the entir
 
 ### Go Test Conventions
 - **Datastore emulator**: Packages that need the Datastore emulator must start it once per package from `TestMain` using `testutils.RunWithDatastoreEmulator(m)` (from [`go/testutils/`](go/testutils/)), rather than per test. See `go/internal/database/datastore/main_test.go` for an example.
+- **PostgreSQL**: [`go/internal/database/postgres/`](go/internal/database/postgres/) database tests run against a real PostgreSQL 18 instance started lazily on the first DB test and cleaned up in `TestMain` (see `go/internal/database/postgres/main_test.go`), with an isolated cloned database per test. By default this automatically spins up an ephemeral `postgres:18` Docker container (requiring Docker); set `TEST_POSTGRES_URL` to connect to an existing PostgreSQL instance instead. Pure unit tests and `go test -list` in that package do not require Docker. Other packages should test against `go/internal/models/` mock interfaces rather than starting Postgres.
 - **HTTP recording**: Tests that hit external HTTP services use [go-vcr](https://github.com/dnaeon/go-vcr) via `testutils.SetupVCR(t)`; cassettes are stored in the package's `testdata/` directory named after the test. Cassettes are only recorded when missing, so to re-record, delete the cassette and re-run the test (with network access).
 - **Slow tests**: Some expensive tests are opt-in, e.g. `RUN_COARSE_LARGE_TEST=1` for the large coarse-version test in `go/osv/ecosystem/`.
 

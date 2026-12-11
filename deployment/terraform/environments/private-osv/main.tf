@@ -21,6 +21,10 @@ module "osv_pipeline" {
     var.deployment_service_account_email,
     var.terraform_service_account_email,
   ])
+  sourcerepo_sync_deployer_service_account_emails = compact([
+    var.deployment_service_account_email,
+    var.terraform_service_account_email,
+  ])
   vulnerabilities_export_bucket              = "private-osv-vulnerabilities"
   affected_commits_backups_bucket            = "private-osv-affected-commits-backups"
   pubsub_topic_name                          = "osv-work"

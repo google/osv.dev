@@ -1847,6 +1847,34 @@ func TestExtractVersionsFromText(t *testing.T) {
 			wantLastAff:  "77f55c4b466e99327c24ace8a2913d3ba7e2ccd5",
 			wantRangeTyp: "GIT",
 		},
+		{
+			name:         "trailing or older",
+			text:         "Foo 1.2.3 or older is affected.",
+			wantIntro:    "0",
+			wantLastAff:  "1.2.3",
+			wantRangeTyp: "UNSPECIFIED",
+		},
+		{
+			name:         "trailing or earlier",
+			text:         "Foo 1.2.3 or earlier is affected.",
+			wantIntro:    "0",
+			wantLastAff:  "1.2.3",
+			wantRangeTyp: "UNSPECIFIED",
+		},
+		{
+			name:         "below version",
+			text:         "Foo below 2.4.0 allows remote code execution.",
+			wantIntro:    "0",
+			wantFixed:    "2.4.0",
+			wantRangeTyp: "UNSPECIFIED",
+		},
+		{
+			name:         "below with version keyword",
+			text:         "Foo below version 2.4.0 allows remote code execution.",
+			wantIntro:    "0",
+			wantFixed:    "2.4.0",
+			wantRangeTyp: "UNSPECIFIED",
+		},
 	}
 
 	for _, tc := range tests {
@@ -1874,6 +1902,14 @@ func TestExtractVersionsFromText(t *testing.T) {
 				t.Errorf("LastAffected = %q, want %q", events[1].GetLastAffected(), tc.wantLastAff)
 			}
 		})
+	}
+}
+
+func TestExtractVersionsFromText_BelowPlainNumber(t *testing.T) {
+	text := "The check fails when the length is below 100 bytes."
+	got := ExtractVersionsFromText(nil, text, &models.ConversionMetrics{}, models.VersionSourceDescription)
+	if len(got) != 0 {
+		t.Errorf("ExtractVersionsFromText(%q) = %+v, want no ranges", text, got)
 	}
 }
 

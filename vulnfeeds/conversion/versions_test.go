@@ -142,6 +142,25 @@ func TestParseCPE(t *testing.T) {
 			},
 			expectedOk: true,
 		},
+		{
+			description:    "valid input (software) with escaped characters in update",
+			inputCPEString: "cpe:2.3:a:vendor:product:1.2.3:rc\\.1:*:*:*:*:*:*",
+			expectedCPEStruct: &models.CPEString{
+				CPEVersion: "2.3",
+				Part:       "a",
+				Vendor:     "vendor",
+				Product:    "product",
+				Version:    "1.2.3",
+				Update:     "rc.1",
+				Edition:    "ANY",
+				Language:   "ANY",
+				SWEdition:  "ANY",
+				TargetSW:   "ANY",
+				TargetHW:   "ANY",
+				Other:      "ANY",
+			},
+			expectedOk: true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -2012,6 +2031,133 @@ func TestExtractCommitsFromRefs_TagCacheRedirectAndRateLimit(t *testing.T) {
 			}
 			if diff := cmp.Diff(tc.wantQueriedRepos, queriedRepos); diff != "" {
 				t.Errorf("queriedRepos mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestCPEUpdateFormatting(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		criteria string
+		want     string
+	}{
+		{
+			name:     "NA update dropped (PYSEC-2025-196)",
+			criteria: "cpe:2.3:a:pytorch:pytorch:2.6.0:-:*:*:*:*:*:*",
+			want:     "2.6.0",
+		},
+		{
+			name:     "NA update dropped (PYSEC-2026-4016)",
+			criteria: "cpe:2.3:a:project-monai:monai:1.6.0:-:*:*:*:*:*:*",
+			want:     "1.6.0",
+		},
+		{
+			name:     "ANY update dropped",
+			criteria: "cpe:2.3:a:pytorch:pytorch:2.6.0:*:*:*:*:*:*:*",
+			want:     "2.6.0",
+		},
+		{
+			name:     "CUDA build tag dropped (PYSEC-2025-189)",
+			criteria: "cpe:2.3:a:pytorch:pytorch:2.6.0:cu124:*:*:*:*:*:*",
+			want:     "2.6.0",
+		},
+		{
+			name:     "ROCm build tag dropped",
+			criteria: "cpe:2.3:a:pytorch:pytorch:2.6.0:rocm6.0:*:*:*:*:*:*",
+			want:     "2.6.0",
+		},
+		{
+			name:     "CPU build tag dropped",
+			criteria: "cpe:2.3:a:pytorch:pytorch:2.6.0:cpu:*:*:*:*:*:*",
+			want:     "2.6.0",
+		},
+		{
+			name:     "release variant tag dropped",
+			criteria: "cpe:2.3:a:vendor:product:1.0:lts:*:*:*:*:*:*",
+			want:     "1.0",
+		},
+		{
+			name:     "release candidate preserved",
+			criteria: "cpe:2.3:a:google:tensorflow:2.9.0:rc0:*:*:*:*:*:*",
+			want:     "2.9.0-rc0",
+		},
+		{
+			name:     "quoted dot in pre-release preserved",
+			criteria: "cpe:2.3:a:vendor:product:1.0:rc\\.1:*:*:*:*:*:*",
+			want:     "1.0-rc.1",
+		},
+		{
+			name:     "quoted hyphen in pre-release preserved",
+			criteria: "cpe:2.3:a:vendor:product:1.0:rc\\-1:*:*:*:*:*:*",
+			want:     "1.0-rc-1",
+		},
+		{
+			name:     "alpha pre-release preserved",
+			criteria: "cpe:2.3:a:vendor:product:1.0:alpha1:*:*:*:*:*:*",
+			want:     "1.0-alpha1",
+		},
+		{
+			name:     "beta pre-release preserved",
+			criteria: "cpe:2.3:a:vendor:product:1.0:beta2:*:*:*:*:*:*",
+			want:     "1.0-beta2",
+		},
+		{
+			name:     "post-release preserved",
+			criteria: "cpe:2.3:a:vendor:product:1.0:post1:*:*:*:*:*:*",
+			want:     "1.0-post1",
+		},
+		{
+			name:     "dev suffix preserved",
+			criteria: "cpe:2.3:a:ffmpeg:ffmpeg:2.8:dev:*:*:*:*:*:*",
+			want:     "2.8-dev",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			cve := models.NVDCVE{
+				Configurations: []models.Config{
+					{
+						Nodes: []models.Node{
+							{
+								Operator: "OR",
+								CPEMatch: []models.CPEMatch{
+									{
+										Vulnerable: true,
+										Criteria:   tc.criteria,
+									},
+								},
+							},
+						},
+					},
+				},
+			}
+
+			gotInfo := ExtractVersionInfo(cve, nil, &models.ConversionMetrics{})
+			wantInfo := models.VersionInfo{
+				AffectedVersions: []models.AffectedVersion{
+					{LastAffected: tc.want},
+				},
+			}
+			if diff := cmp.Diff(wantInfo, gotInfo); diff != "" {
+				t.Errorf("ExtractVersionInfo(%q) mismatch (-want +got):\n%s", tc.criteria, diff)
+			}
+
+			gotRanges := ExtractVersionsFromCPEs(cve, nil, nil, &models.ConversionMetrics{})
+			if len(gotRanges) != 1 {
+				t.Fatalf("ExtractVersionsFromCPEs(%q) returned %d ranges, want 1", tc.criteria, len(gotRanges))
+			}
+			events := gotRanges[0].Range.GetEvents()
+			if len(events) != 2 || events[0].GetIntroduced() != tc.want || events[1].GetLastAffected() != tc.want {
+				t.Errorf("ExtractVersionsFromCPEs(%q) events = %v, want introduced=%q last_affected=%q", tc.criteria, events, tc.want, tc.want)
+			}
+			if diff := cmp.Diff([]string{tc.want}, gotRanges[0].Metadata.Versions); diff != "" {
+				t.Errorf("ExtractVersionsFromCPEs(%q) metadata versions mismatch (-want +got):\n%s", tc.criteria, diff)
 			}
 		})
 	}

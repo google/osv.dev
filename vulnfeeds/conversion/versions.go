@@ -914,10 +914,7 @@ func ExtractVersionsFromCPEs(cve models.NVDCVE, validVersions []string, vpRepoCa
 						// These are meaningless converting to commits.
 						continue
 					}
-					lastaffected = CPE.Version
-					if CPE.Update != "ANY" {
-						lastaffected += "-" + CPE.Update
-					}
+					lastaffected = formatCPEVersion(CPE)
 					source = models.VersionSourceCPEString
 					// Set introduced to lastaffected to represent a single standalone version.
 					// Otherwise, an empty introduced would default to "0" and mark all historical
@@ -1049,10 +1046,7 @@ func ExtractVersionInfo(cve models.NVDCVE, validVersions []string, metrics *mode
 						// These are meaningless converting to commits.
 						continue
 					}
-					lastaffected = CPE.Version
-					if CPE.Update != "ANY" {
-						lastaffected += "-" + CPE.Update
-					}
+					lastaffected = formatCPEVersion(CPE)
 				}
 
 				if introduced == "" && fixed == "" && lastaffected == "" {
@@ -1129,6 +1123,25 @@ func RemoveQuoting(s string) (result string) {
 	return strings.ReplaceAll(s, "\\", "")
 }
 
+// cpeUpdateSuffixRegex matches PEP 440 pre-release, post-release, and dev-release
+// suffixes so CPE update fields representing logical placeholders (e.g. NA/ANY) or
+// build/variant tags (e.g. cu124) are not appended to version strings.
+var cpeUpdateSuffixRegex = regexp.MustCompile(`(?i)^(?:a|b|c|rc|alpha|beta|pre|preview|post|rev|r|dev)(?:[-_.]?[0-9]+)?$`)
+
+// formatCPEVersion returns the CPE version string, appending CPE.Update with a
+// hyphen only when it is a recognized pre-release, post-release, or dev suffix.
+func formatCPEVersion(cpe *models.CPEString) string {
+	switch cpe.Update {
+	case "", "*", "-", "ANY", "NA":
+		return cpe.Version
+	}
+	if cpeUpdateSuffixRegex.MatchString(cpe.Update) {
+		return cpe.Version + "-" + cpe.Update
+	}
+
+	return cpe.Version
+}
+
 // Parse a well-formed CPE string into a struct.
 func ParseCPE(formattedString string) (*models.CPEString, error) {
 	if !strings.HasPrefix(formattedString, "cpe:") {
@@ -1147,7 +1160,7 @@ func ParseCPE(formattedString string) (*models.CPEString, error) {
 		Vendor:     RemoveQuoting(wfn.GetString("vendor")),
 		Product:    RemoveQuoting(wfn.GetString("product")),
 		Version:    RemoveQuoting(wfn.GetString("version")),
-		Update:     wfn.GetString("update"),
+		Update:     RemoveQuoting(wfn.GetString("update")),
 		Edition:    wfn.GetString("edition"),
 		Language:   wfn.GetString("language"),
 		SWEdition:  wfn.GetString("sw_edition"),

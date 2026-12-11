@@ -6,7 +6,7 @@ variable "deployment_service_account_email" {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Service account used to apply Terraform changes (granted actAs on the migrator service account)."
+  description = "Service account used to apply Terraform changes (granted actAs on the migrator and sourcerepo-sync service accounts)."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 
@@ -18,6 +18,10 @@ module "osv_pipeline" {
   worker_service_account_id        = "worker-private"
   deployment_service_account_email = var.deployment_service_account_email
   migrator_deployer_service_account_emails = compact([
+    var.deployment_service_account_email,
+    var.terraform_service_account_email,
+  ])
+  sourcerepo_sync_deployer_service_account_emails = compact([
     var.deployment_service_account_email,
     var.terraform_service_account_email,
   ])

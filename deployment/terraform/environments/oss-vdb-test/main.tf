@@ -35,6 +35,10 @@ module "osv_pipeline" {
     var.deployment_service_account_email,
     var.terraform_service_account_email,
   ])
+  sourcerepo_sync_deployer_service_account_emails = compact([
+    var.deployment_service_account_email,
+    var.terraform_service_account_email,
+  ])
   vulnerabilities_export_bucket                  = "osv-test-vulnerabilities"
   affected_commits_backups_bucket                = "osv-test-affected-commits"
   affected_commits_backups_bucket_retention_days = 2
@@ -172,7 +176,7 @@ variable "deployment_service_account_email" {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Terraform runner service account email granted actAs on the frontend and migrator service accounts."
+  description = "Terraform runner service account email granted actAs on the frontend, migrator, and sourcerepo-sync service accounts."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 

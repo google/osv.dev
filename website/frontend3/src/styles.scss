@@ -1620,15 +1620,15 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
       display: grid;
       grid-template-rows: $ecosystem-name-height $ecosystem-count-wrapper-height;
       grid-column-gap: 4px;
-      // Indeterminate number of columns of minimum 80px width.
-      grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
-      // Force columns outside of available space to overflow.
-      // These do not use the value set in grid-template-columns, so set it.
+      // One column per ecosystem, laid out in a single row that scrolls
+      // sideways. Each column is as wide as the widest of: the 80px minimum,
+      // the longest word in the name, and the bubble (set inline as a
+      // min-width on the count wrapper).
       overflow-x: auto;
       overflow-y: hidden;
       /* Hide vertical scrollbar */
       grid-auto-flow: column;
-      grid-auto-columns: minmax(80px, 1fr);
+      grid-auto-columns: min-content;
       padding-bottom: 12px;
 
       /* Custom scrollbar styling */
@@ -1664,7 +1664,9 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
         justify-content: center;
         text-align: center;
         font-family: $osv-heading-font-family;
-
+        box-sizing: border-box;
+        min-width: 80px;
+        padding: 0 4px;
       }
 
       .ecosystem-count-wrapper {

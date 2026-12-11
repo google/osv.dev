@@ -226,33 +226,27 @@ func buildUpsertConfigParams(r *models.SourceRepository) (UpsertSourceRepository
 			return UpsertSourceRepositoryConfigParams{}, fmt.Errorf("git source repository %q requires Git.URL", r.Name)
 		}
 		repoType = SourceRepoTypeGit
-		cfg = sourceRepoConfig{
-			Git: &sourceRepoGitConfig{
-				URL:           r.Git.URL,
-				Branch:        r.Git.Branch,
-				DirectoryPath: r.Git.Path,
-			},
+		cfg.Git = &sourceRepoGitConfig{
+			URL:           r.Git.URL,
+			Branch:        r.Git.Branch,
+			DirectoryPath: r.Git.Path,
 		}
 	case models.SourceRepositoryTypeBucket:
 		if r.Bucket == nil || r.Bucket.Name == "" {
 			return UpsertSourceRepositoryConfigParams{}, fmt.Errorf("bucket source repository %q requires Bucket.Name", r.Name)
 		}
 		repoType = SourceRepoTypeBucket
-		cfg = sourceRepoConfig{
-			Bucket: &sourceRepoBucketConfig{
-				Name:          r.Bucket.Name,
-				DirectoryPath: r.Bucket.Path,
-			},
+		cfg.Bucket = &sourceRepoBucketConfig{
+			Name:          r.Bucket.Name,
+			DirectoryPath: r.Bucket.Path,
 		}
 	case models.SourceRepositoryTypeREST:
 		if r.REST == nil || r.REST.URL == "" {
 			return UpsertSourceRepositoryConfigParams{}, fmt.Errorf("rest source repository %q requires REST.URL", r.Name)
 		}
 		repoType = SourceRepoTypeRest
-		cfg = sourceRepoConfig{
-			REST: &sourceRepoRESTConfig{
-				URL: r.REST.URL,
-			},
+		cfg.REST = &sourceRepoRESTConfig{
+			URL: r.REST.URL,
 		}
 	default:
 		return UpsertSourceRepositoryConfigParams{}, fmt.Errorf("unsupported source repository type %d for %q", r.Type, r.Name)

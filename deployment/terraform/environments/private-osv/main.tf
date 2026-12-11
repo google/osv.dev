@@ -6,7 +6,7 @@ variable "deployment_service_account_email" {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Service account used to apply Terraform changes (granted actAs on the migrator service account)."
+  description = "Service account used to apply Terraform changes (granted actAs on the migrator and sourcerepo-sync service accounts)."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 

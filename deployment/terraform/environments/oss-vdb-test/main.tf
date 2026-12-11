@@ -176,7 +176,7 @@ variable "deployment_service_account_email" {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Terraform runner service account email granted actAs on the frontend and migrator service accounts."
+  description = "Terraform runner service account email granted actAs on the frontend, migrator, and sourcerepo-sync service accounts."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 

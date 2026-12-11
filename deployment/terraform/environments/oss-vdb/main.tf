@@ -251,7 +251,7 @@ terraform {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Service account used to apply Terraform changes (granted actAs on the frontend and migrator service accounts)."
+  description = "Service account used to apply Terraform changes (granted actAs on the frontend, migrator, and sourcerepo-sync service accounts)."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 

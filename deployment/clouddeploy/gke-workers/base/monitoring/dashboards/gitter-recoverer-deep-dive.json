@@ -1917,7 +1917,8 @@
             "uid": "cloud-logging"
           },
           "queryText": "resource.type=\"k8s_container\" AND ((resource.labels.container_name=\"gitter\" AND severity>=ERROR) OR (resource.labels.container_name=\"recoverer\" AND severity>=WARNING))",
-          "refId": "A"
+          "refId": "A",
+          "query": "resource.type=\"k8s_container\" AND ((resource.labels.container_name=\"gitter\" AND severity>=ERROR) OR (resource.labels.container_name=\"recoverer\" AND severity>=WARNING))"
         }
       ],
       "title": "Gitter & Recoverer Error Logs (Cloud Logging)",

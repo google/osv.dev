@@ -2124,7 +2124,8 @@
                       "group": "googlecloud-logging-datasource",
                       "kind": "DataQuery",
                       "spec": {
-                        "queryText": "resource.type=\"k8s_container\" AND severity>=ERROR"
+                        "queryText": "resource.type=\"k8s_container\" AND severity>=ERROR",
+                        "query": "resource.type=\"k8s_container\" AND severity>=ERROR"
                       },
                       "version": "v0"
                     },

@@ -1575,7 +1575,8 @@
                       "group": "googlecloud-logging-datasource",
                       "kind": "DataQuery",
                       "spec": {
-                        "queryText": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=~\"^(${service_name:pipe})$\" AND severity>=ERROR"
+                        "queryText": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=~\"^(${service_name:pipe})$\" AND severity>=ERROR",
+                        "query": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=~\"^(${service_name:pipe})$\" AND severity>=ERROR"
                       },
                       "version": "v0"
                     },

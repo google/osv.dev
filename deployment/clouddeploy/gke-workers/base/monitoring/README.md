@@ -65,7 +65,7 @@ flowchart LR
   - [`configmaps/grafana_datasources.yaml`](configmaps/grafana_datasources.yaml) defines
     `GMP (Prometheus)` (uid `gmp`, default), `Cloud Monitoring` (uid `cloud-monitoring`), and
     `Google Cloud Logging` (uid `cloud-logging`, backed by `googlecloud-logging-datasource` installed
-    via `GF_INSTALL_PLUGINS`) for `oss-vdb-test`. The production overlay in
+    via `GF_PLUGINS_PREINSTALL_SYNC`) for `oss-vdb-test`. The production overlay in
     [`environments/oss-vdb/monitoring/grafana_datasources.yaml`](../../environments/oss-vdb/monitoring/grafana_datasources.yaml)
     keeps the same datasource names/UIDs and switches `Cloud Monitoring` and `Google Cloud Logging`'s
     `defaultProject` to `oss-vdb`.

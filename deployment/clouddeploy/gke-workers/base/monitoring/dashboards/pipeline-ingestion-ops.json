@@ -449,6 +449,55 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Active Worker Replicas"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "Replicas"
+              },
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
           }
         ]
       },
@@ -485,10 +534,20 @@
             "type": "prometheus",
             "uid": "gmp"
           }
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "sum(max by (namespace, deployment) (kube_deployment_status_replicas_available{deployment=~\"worker.*\"})) or vector(0)",
+          "legendFormat": "Active Worker Replicas",
+          "refId": "B"
         }
       ],
-      "title": "Pub/Sub Queue Depth by Subscription",
-      "type": "timeseries"
+      "title": "Pub/Sub Queue Depth vs. Worker Active Replicas (Dual Y-Axis)",
+      "type": "timeseries",
+      "description": "Undelivered Pub/Sub messages by subscription (left axis) overlaid with available worker replicas (dashed orange step line, right axis) to verify HPA autoscaling tracks backlog spikes."
     },
     {
       "datasource": {
@@ -693,7 +752,7 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -701,7 +760,7 @@
               "viz": false
             },
             "insertNulls": false,
-            "lineInterpolation": "linear",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
@@ -748,8 +807,8 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#73BF69",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "green"
                 }
               }
             ]
@@ -763,9 +822,17 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FADE2A",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
                 }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "p50 Latency"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 12
               }
             ]
           },
@@ -778,9 +845,17 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FF9830",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "orange"
                 }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "p50 Latency"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 16
               }
             ]
           },
@@ -793,8 +868,26 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#F2495C",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "p50 Latency"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 10
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
                 }
               }
             ]

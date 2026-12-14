@@ -113,8 +113,8 @@
         "kind": "Panel",
         "spec": {
           "id": 10,
-          "title": "CronJob Freshness Age — Time Since Last Success (All 20+ Jobs)",
-          "description": "Hours elapsed since the most recent successful run of each Kubernetes CronJob.",
+          "title": "CronJob Freshness Distribution (0–72h+)",
+          "description": "Distribution of CronJob freshness ages across selected jobs (clamped at 72h so multi-day overdue jobs group in the 72h+ bin). See the CronJob Operational Matrix on the right for per-job detail and click-to-drill filtering.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -131,9 +131,9 @@
                         "name": "${gmp_datasource}"
                       },
                       "spec": {
-                        "expr": "sort_desc((time() - max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"})) / 3600)",
+                        "expr": "clamp_max((time() - max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"})) / 3600, 72)",
                         "instant": true,
-                        "legendFormat": "{{cronjob}}"
+                        "legendFormat": "Hours Since Success (capped 72h)"
                       }
                     },
                     "refId": "A",
@@ -147,45 +147,43 @@
           },
           "vizConfig": {
             "kind": "VizConfig",
-            "group": "bargauge",
+            "group": "histogram",
             "version": "13.4.0",
             "spec": {
               "options": {
-                "displayMode": "basic",
-                "orientation": "horizontal",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "fields": "",
-                  "values": false
+                "bucketOffset": 0,
+                "combine": false,
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
                 },
-                "showUnfilled": true
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
               },
               "fieldConfig": {
                 "defaults": {
                   "unit": "h",
-                  "decimals": 2,
-                  "min": 0,
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "value": null,
-                        "color": "green"
-                      },
-                      {
-                        "value": 12,
-                        "color": "orange"
-                      },
-                      {
-                        "value": 48,
-                        "color": "red"
-                      }
-                    ]
-                  },
                   "color": {
-                    "mode": "thresholds"
+                    "mode": "fixed",
+                    "fixedColor": "semi-dark-purple"
+                  },
+                  "custom": {
+                    "fillOpacity": 75,
+                    "gradientMode": "scheme",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "lineWidth": 1,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    }
                   }
                 },
                 "overrides": []
@@ -329,6 +327,7 @@
             "version": "13.4.0",
             "spec": {
               "options": {
+                "cellHeight": "sm",
                 "showHeader": true,
                 "sortBy": [
                   {
@@ -352,7 +351,8 @@
                     "align": "auto",
                     "cellOptions": {
                       "type": "auto"
-                    }
+                    },
+                    "filterable": true
                   }
                 },
                 "overrides": [
@@ -371,6 +371,10 @@
                             "url": "/d/osv-cronjobs-storage?${__url_time_range}&var-gmp_datasource=${gmp_datasource:percentencode}&var-cronjob=${__data.fields.CronJob:percentencode}"
                           }
                         ]
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 200
                       }
                     ]
                   },
@@ -392,7 +396,8 @@
                         "id": "custom.cellOptions",
                         "value": {
                           "mode": "gradient",
-                          "type": "color-background"
+                          "type": "gauge",
+                          "valueDisplayMode": "text"
                         }
                       },
                       {
@@ -413,6 +418,18 @@
                             }
                           ]
                         }
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 180
+                      },
+                      {
+                        "id": "min",
+                        "value": 0
+                      },
+                      {
+                        "id": "max",
+                        "value": 48
                       }
                     ]
                   },
@@ -447,6 +464,10 @@
                             }
                           ]
                         }
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 75
                       }
                     ]
                   },
@@ -495,6 +516,10 @@
                             }
                           ]
                         }
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 95
                       }
                     ]
                   },
@@ -811,8 +836,8 @@
         "kind": "Panel",
         "spec": {
           "id": 14,
-          "title": "CronJob Execution Status History (KSM)",
-          "description": "Per-CronJob run outcome timeline (OK = green, Failed = red, Idle = blue) derived from kube-state-metrics Job status.",
+          "title": "CronJob Execution Timeline & Concurrency (KSM)",
+          "description": "Continuous Gantt-style timeline of CronJob execution states (Idle / Running / Failed), surfacing run durations, failures, and scheduling overlaps.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -829,7 +854,7 @@
                         "name": "${gmp_datasource}"
                       },
                       "spec": {
-                        "expr": "(((max by (cronjob) (label_replace(kube_job_status_failed, \"cronjob\", \"$1\", \"job_name\", \"^(.*)-[0-9]+$\")) > 0) * 0 + 2) or ((max by (cronjob) (label_replace(kube_job_status_succeeded, \"cronjob\", \"$1\", \"job_name\", \"^(.*)-[0-9]+$\")) > 0) * 0 + 1) or (max by (cronjob) (kube_cronjob_status_active) * 0)) and on (cronjob) (max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"}) >= 0 or max by (cronjob) (kube_cronjob_status_active{cronjob=~\"$cronjob\"}) >= 0)",
+                        "expr": "(((max by (cronjob) (label_replace(kube_job_status_failed, \"cronjob\", \"$1\", \"job_name\", \"^(.*)-[0-9]+$\")) > 0) * 0 + 2) or (max by (cronjob) (kube_cronjob_status_active))) and on (cronjob) (max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"}) >= 0 or max by (cronjob) (kube_cronjob_status_active{cronjob=~\"$cronjob\"}) >= 0)",
                         "legendFormat": "{{cronjob}}"
                       }
                     },
@@ -844,18 +869,19 @@
           },
           "vizConfig": {
             "kind": "VizConfig",
-            "group": "status-history",
+            "group": "state-timeline",
             "version": "13.4.0",
             "spec": {
               "options": {
-                "colWidth": 0.9,
+                "alignValue": "left",
                 "legend": {
                   "displayMode": "list",
                   "placement": "bottom",
                   "showLegend": true
                 },
-                "rowHeight": 0.85,
-                "showValue": "auto",
+                "mergeValues": true,
+                "rowHeight": 0.8,
+                "showValue": "never",
                 "tooltip": {
                   "hideZeros": false,
                   "mode": "single",
@@ -870,11 +896,11 @@
                       "options": {
                         "0": {
                           "text": "Idle",
-                          "color": "blue",
+                          "color": "super-light-blue",
                           "index": 0
                         },
                         "1": {
-                          "text": "OK",
+                          "text": "Running",
                           "color": "green",
                           "index": 1
                         },
@@ -891,7 +917,7 @@
                     "steps": [
                       {
                         "value": null,
-                        "color": "blue"
+                        "color": "super-light-blue"
                       },
                       {
                         "value": 1,
@@ -907,13 +933,15 @@
                     "mode": "thresholds"
                   },
                   "custom": {
-                    "fillOpacity": 80,
+                    "fillOpacity": 85,
                     "hideFrom": {
                       "legend": false,
                       "tooltip": false,
                       "viz": false
                     },
-                    "lineWidth": 1
+                    "insertNulls": false,
+                    "lineWidth": 0,
+                    "spanNulls": false
                   }
                 },
                 "overrides": []
@@ -2267,7 +2295,7 @@
                                 "spec": {
                                   "x": 0,
                                   "y": 0,
-                                  "width": 12,
+                                  "width": 9,
                                   "height": 12,
                                   "element": {
                                     "kind": "ElementReference",
@@ -2278,9 +2306,9 @@
                               {
                                 "kind": "GridLayoutItem",
                                 "spec": {
-                                  "x": 12,
+                                  "x": 9,
                                   "y": 0,
-                                  "width": 12,
+                                  "width": 15,
                                   "height": 12,
                                   "element": {
                                     "kind": "ElementReference",

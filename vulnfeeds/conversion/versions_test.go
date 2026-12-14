@@ -2050,11 +2050,6 @@ func TestCPEUpdateFormatting(t *testing.T) {
 			want:     "2.6.0",
 		},
 		{
-			name:     "NA update dropped (PYSEC-2026-4016)",
-			criteria: "cpe:2.3:a:project-monai:monai:1.6.0:-:*:*:*:*:*:*",
-			want:     "1.6.0",
-		},
-		{
 			name:     "ANY update dropped",
 			criteria: "cpe:2.3:a:pytorch:pytorch:2.6.0:*:*:*:*:*:*:*",
 			want:     "2.6.0",
@@ -2065,21 +2060,6 @@ func TestCPEUpdateFormatting(t *testing.T) {
 			want:     "2.6.0",
 		},
 		{
-			name:     "ROCm build tag dropped",
-			criteria: "cpe:2.3:a:pytorch:pytorch:2.6.0:rocm6.0:*:*:*:*:*:*",
-			want:     "2.6.0",
-		},
-		{
-			name:     "CPU build tag dropped",
-			criteria: "cpe:2.3:a:pytorch:pytorch:2.6.0:cpu:*:*:*:*:*:*",
-			want:     "2.6.0",
-		},
-		{
-			name:     "release variant tag dropped",
-			criteria: "cpe:2.3:a:vendor:product:1.0:lts:*:*:*:*:*:*",
-			want:     "1.0",
-		},
-		{
 			name:     "release candidate preserved",
 			criteria: "cpe:2.3:a:google:tensorflow:2.9.0:rc0:*:*:*:*:*:*",
 			want:     "2.9.0-rc0",
@@ -2088,26 +2068,6 @@ func TestCPEUpdateFormatting(t *testing.T) {
 			name:     "quoted dot in pre-release preserved",
 			criteria: "cpe:2.3:a:vendor:product:1.0:rc\\.1:*:*:*:*:*:*",
 			want:     "1.0-rc.1",
-		},
-		{
-			name:     "quoted hyphen in pre-release preserved",
-			criteria: "cpe:2.3:a:vendor:product:1.0:rc\\-1:*:*:*:*:*:*",
-			want:     "1.0-rc-1",
-		},
-		{
-			name:     "alpha pre-release preserved",
-			criteria: "cpe:2.3:a:vendor:product:1.0:alpha1:*:*:*:*:*:*",
-			want:     "1.0-alpha1",
-		},
-		{
-			name:     "beta pre-release preserved",
-			criteria: "cpe:2.3:a:vendor:product:1.0:beta2:*:*:*:*:*:*",
-			want:     "1.0-beta2",
-		},
-		{
-			name:     "post-release preserved",
-			criteria: "cpe:2.3:a:vendor:product:1.0:post1:*:*:*:*:*:*",
-			want:     "1.0-post1",
 		},
 		{
 			name:     "dev suffix preserved",

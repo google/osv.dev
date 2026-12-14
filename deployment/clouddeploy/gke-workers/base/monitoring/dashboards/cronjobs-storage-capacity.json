@@ -132,6 +132,7 @@
                       },
                       "spec": {
                         "expr": "clamp_max((time() - max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"})) / 3600, 72)",
+                        "format": "table",
                         "instant": true,
                         "legendFormat": "Hours Since Success (capped 72h)"
                       }
@@ -141,7 +142,21 @@
                   }
                 }
               ],
-              "transformations": [],
+              "transformations": [
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true,
+                        "cronjob": true,
+                        "source": true
+                      }
+                    }
+                  }
+                }
+              ],
               "queryOptions": {}
             }
           },
@@ -152,11 +167,11 @@
             "spec": {
               "options": {
                 "bucketOffset": 0,
-                "combine": false,
+                "combine": true,
                 "legend": {
                   "displayMode": "list",
                   "placement": "bottom",
-                  "showLegend": true
+                  "showLegend": false
                 },
                 "tooltip": {
                   "hideZeros": false,

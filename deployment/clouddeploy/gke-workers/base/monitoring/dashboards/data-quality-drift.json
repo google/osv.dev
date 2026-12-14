@@ -1046,7 +1046,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 185
+                "value": 225
               },
               {
                 "id": "unit",
@@ -1213,11 +1213,11 @@
       "id": 13,
       "options": {
         "bucketOffset": 0,
-        "combine": false,
+        "combine": true,
         "legend": {
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "showLegend": false
         },
         "tooltip": {
           "hideZeros": false,
@@ -1235,11 +1235,24 @@
           "expr": "clamp_max((time() - max by (source) (osv_importer_last_new_record_timestamp_seconds{source=~\"$source\"})) / 3600, 168)",
           "instant": true,
           "legendFormat": "Freshness Age (h, capped 7d)",
-          "refId": "A"
+          "refId": "A",
+          "format": "table"
         }
       ],
       "title": "Feed Freshness Distribution (0–168h / 7d+)",
-      "type": "histogram"
+      "type": "histogram",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "source": true,
+              "cronjob": true
+            }
+          }
+        }
+      ]
     },
     {
       "datasource": {

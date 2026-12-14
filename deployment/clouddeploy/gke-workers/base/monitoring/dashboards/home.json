@@ -778,7 +778,7 @@
                 {
                   "targetBlank": false,
                   "title": "Open Executive Overview",
-                  "url": "/d/osv-executive-overview"
+                  "url": "/d/osv-exec-overview"
                 }
               ],
               "name": "node-web",
@@ -821,7 +821,7 @@
                 {
                   "targetBlank": false,
                   "title": "Open Executive Overview",
-                  "url": "/d/osv-executive-overview"
+                  "url": "/d/osv-exec-overview"
                 }
               ],
               "name": "val-web",

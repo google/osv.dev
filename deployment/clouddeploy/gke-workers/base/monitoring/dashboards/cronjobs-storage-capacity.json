@@ -489,11 +489,11 @@
       "id": 10,
       "options": {
         "bucketOffset": 0,
-        "combine": false,
+        "combine": true,
         "legend": {
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "showLegend": false
         },
         "tooltip": {
           "hideZeros": false,
@@ -511,11 +511,24 @@
           "expr": "clamp_max((time() - max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"})) / 3600, 72)",
           "instant": true,
           "legendFormat": "Hours Since Success (capped 72h)",
-          "refId": "A"
+          "refId": "A",
+          "format": "table"
         }
       ],
       "title": "CronJob Freshness Distribution (0–72h+)",
-      "type": "histogram"
+      "type": "histogram",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "source": true,
+              "cronjob": true
+            }
+          }
+        }
+      ]
     },
     {
       "datasource": {

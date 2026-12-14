@@ -455,70 +455,67 @@
         "type": "prometheus",
         "uid": "${gmp_datasource}"
       },
-      "description": "Hours elapsed since the most recent successful run of each Kubernetes CronJob.",
+      "description": "Distribution of CronJob freshness ages across selected jobs (clamped at 72h so multi-day overdue jobs group in the 72h+ bin). See the CronJob Operational Matrix on the right for per-job detail and click-to-drill filtering.",
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "semi-dark-purple"
           },
-          "mappings": [],
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 12
-              },
-              {
-                "color": "red",
-                "value": 48
-              }
-            ]
+          "custom": {
+            "fillOpacity": 75,
+            "gradientMode": "scheme",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineWidth": 1,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
           },
-          "unit": "h",
-          "decimals": 2
+          "unit": "h"
         },
         "overrides": []
       },
       "gridPos": {
         "h": 12,
-        "w": 12,
+        "w": 9,
         "x": 0,
         "y": 6
       },
       "id": 10,
       "options": {
-        "displayMode": "basic",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "bucketOffset": 0,
+        "combine": false,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
         },
-        "showUnfilled": true
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "single",
+          "sort": "none"
+        }
       },
       "pluginVersion": "13.4.0",
       "targets": [
         {
-          "expr": "sort_desc((time() - max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"})) / 3600)",
-          "instant": true,
-          "legendFormat": "{{cronjob}}",
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${gmp_datasource}"
-          }
+          },
+          "expr": "clamp_max((time() - max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"})) / 3600, 72)",
+          "instant": true,
+          "legendFormat": "Hours Since Success (capped 72h)",
+          "refId": "A"
         }
       ],
-      "title": "CronJob Freshness Age — Time Since Last Success (All 20+ Jobs)",
-      "type": "bargauge"
+      "title": "CronJob Freshness Distribution (0–72h+)",
+      "type": "histogram"
     },
     {
       "datasource": {
@@ -532,7 +529,8 @@
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "filterable": true
           },
           "mappings": [],
           "thresholds": {
@@ -561,6 +559,10 @@
                     "url": "/d/osv-cronjobs-storage?${__url_time_range}&var-gmp_datasource=${gmp_datasource:percentencode}&var-cronjob=${__data.fields.CronJob:percentencode}"
                   }
                 ]
+              },
+              {
+                "id": "custom.width",
+                "value": 200
               }
             ]
           },
@@ -582,7 +584,8 @@
                 "id": "custom.cellOptions",
                 "value": {
                   "mode": "gradient",
-                  "type": "color-background"
+                  "type": "gauge",
+                  "valueDisplayMode": "text"
                 }
               },
               {
@@ -604,6 +607,18 @@
                     }
                   ]
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 180
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 48
               }
             ]
           },
@@ -639,6 +654,10 @@
                     }
                   ]
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 75
               }
             ]
           },
@@ -688,6 +707,10 @@
                     }
                   ]
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 95
               }
             ]
           },
@@ -738,8 +761,8 @@
       },
       "gridPos": {
         "h": 12,
-        "w": 12,
-        "x": 12,
+        "w": 15,
+        "x": 9,
         "y": 6
       },
       "id": 11,
@@ -750,7 +773,8 @@
             "desc": true,
             "displayName": "Since Success (h)"
           }
-        ]
+        ],
+        "cellHeight": "sm"
       },
       "pluginVersion": "13.4.0",
       "targets": [
@@ -1052,33 +1076,35 @@
         "type": "prometheus",
         "uid": "${gmp_datasource}"
       },
-      "description": "Per-CronJob run outcome timeline (OK = green, Failed = red, Idle = blue) derived from kube-state-metrics Job status.",
+      "description": "Continuous Gantt-style timeline of CronJob execution states (Idle / Running / Failed), surfacing run durations, failures, and scheduling overlaps.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "custom": {
-            "fillOpacity": 80,
+            "fillOpacity": 85,
             "hideFrom": {
               "legend": false,
               "tooltip": false,
               "viz": false
             },
-            "lineWidth": 1
+            "insertNulls": false,
+            "lineWidth": 0,
+            "spanNulls": false
           },
           "mappings": [
             {
               "options": {
                 "0": {
-                  "color": "blue",
+                  "color": "super-light-blue",
                   "index": 0,
                   "text": "Idle"
                 },
                 "1": {
                   "color": "green",
                   "index": 1,
-                  "text": "OK"
+                  "text": "Running"
                 },
                 "2": {
                   "color": "red",
@@ -1093,7 +1119,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "super-light-blue",
                 "value": null
               },
               {
@@ -1117,14 +1143,15 @@
       },
       "id": 14,
       "options": {
-        "colWidth": 0.9,
+        "alignValue": "left",
         "legend": {
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
-        "rowHeight": 0.85,
-        "showValue": "auto",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "showValue": "never",
         "tooltip": {
           "hideZeros": false,
           "mode": "single",
@@ -1138,13 +1165,13 @@
             "type": "prometheus",
             "uid": "${gmp_datasource}"
           },
-          "expr": "(((max by (cronjob) (label_replace(kube_job_status_failed, \"cronjob\", \"$1\", \"job_name\", \"^(.*)-[0-9]+$\")) > 0) * 0 + 2) or ((max by (cronjob) (label_replace(kube_job_status_succeeded, \"cronjob\", \"$1\", \"job_name\", \"^(.*)-[0-9]+$\")) > 0) * 0 + 1) or (max by (cronjob) (kube_cronjob_status_active) * 0)) and on (cronjob) (max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"}) >= 0 or max by (cronjob) (kube_cronjob_status_active{cronjob=~\"$cronjob\"}) >= 0)",
+          "expr": "(((max by (cronjob) (label_replace(kube_job_status_failed, \"cronjob\", \"$1\", \"job_name\", \"^(.*)-[0-9]+$\")) > 0) * 0 + 2) or (max by (cronjob) (kube_cronjob_status_active))) and on (cronjob) (max by (cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"$cronjob\"}) >= 0 or max by (cronjob) (kube_cronjob_status_active{cronjob=~\"$cronjob\"}) >= 0)",
           "legendFormat": "{{cronjob}}",
           "refId": "A"
         }
       ],
-      "title": "CronJob Execution Status History (KSM)",
-      "type": "status-history"
+      "title": "CronJob Execution Timeline & Concurrency (KSM)",
+      "type": "state-timeline"
     },
     {
       "collapsed": false,

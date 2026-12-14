@@ -98,9 +98,9 @@
       },
       "id": 3,
       "options": {
-        "colorMode": "value",
+        "colorMode": "background",
         "graphMode": "none",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -171,9 +171,9 @@
       },
       "id": 4,
       "options": {
-        "colorMode": "value",
+        "colorMode": "background",
         "graphMode": "none",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -244,9 +244,9 @@
       },
       "id": 2,
       "options": {
-        "colorMode": "value",
+        "colorMode": "background",
         "graphMode": "none",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -365,15 +365,15 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 20,
-            "gradientMode": "none",
+            "fillOpacity": 35,
+            "gradientMode": "opacity",
             "hideFrom": {
               "legend": false,
               "tooltip": false,
               "viz": false
             },
             "insertNulls": false,
-            "lineInterpolation": "linear",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
@@ -383,7 +383,7 @@
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -537,15 +537,15 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 20,
-            "gradientMode": "none",
+            "fillOpacity": 35,
+            "gradientMode": "opacity",
             "hideFrom": {
               "legend": false,
               "tooltip": false,
               "viz": false
             },
             "insertNulls": false,
-            "lineInterpolation": "linear",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
@@ -555,7 +555,7 @@
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -740,7 +740,7 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -748,7 +748,7 @@
               "viz": false
             },
             "insertNulls": false,
-            "lineInterpolation": "linear",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
@@ -769,16 +769,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "green",
                 "value": null
-              },
-              {
-                "color": "rgba(115, 191, 105, 0.75)",
-                "value": 0.3
-              },
-              {
-                "color": "orange",
-                "value": 0.5
               },
               {
                 "color": "red",
@@ -799,8 +791,8 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#73BF69",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "green"
                 }
               }
             ]
@@ -814,9 +806,17 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FADE2A",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
                 }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P50 (SLO ≤ 300ms)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 12
               }
             ]
           },
@@ -829,8 +829,22 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FF9830",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P50 (SLO ≤ 300ms)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 16
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "solid"
                 }
               }
             ]
@@ -912,7 +926,7 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -920,7 +934,7 @@
               "viz": false
             },
             "insertNulls": false,
-            "lineInterpolation": "linear",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
@@ -941,16 +955,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "green",
                 "value": null
-              },
-              {
-                "color": "rgba(115, 191, 105, 0.75)",
-                "value": 0.1
-              },
-              {
-                "color": "orange",
-                "value": 0.2
               },
               {
                 "color": "red",
@@ -971,8 +977,8 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#73BF69",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "green"
                 }
               }
             ]
@@ -986,9 +992,17 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FADE2A",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
                 }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P50 (SLO ≤ 100ms)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 12
               }
             ]
           },
@@ -1001,8 +1015,22 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FF9830",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P50 (SLO ≤ 100ms)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 16
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "solid"
                 }
               }
             ]
@@ -1084,7 +1112,7 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1092,7 +1120,7 @@
               "viz": false
             },
             "insertNulls": false,
-            "lineInterpolation": "linear",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
@@ -1113,16 +1141,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "green",
                 "value": null
-              },
-              {
-                "color": "rgba(115, 191, 105, 0.75)",
-                "value": 0.3
-              },
-              {
-                "color": "orange",
-                "value": 0.5
               },
               {
                 "color": "red",
@@ -1143,8 +1163,8 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#73BF69",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "green"
                 }
               }
             ]
@@ -1158,9 +1178,17 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FADE2A",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
                 }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P50 (SLO ≤ 300ms)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 12
               }
             ]
           },
@@ -1173,8 +1201,22 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FF9830",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P50 (SLO ≤ 300ms)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 16
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "solid"
                 }
               }
             ]
@@ -1256,7 +1298,7 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1264,7 +1306,7 @@
               "viz": false
             },
             "insertNulls": false,
-            "lineInterpolation": "linear",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
@@ -1285,16 +1327,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "green",
                 "value": null
-              },
-              {
-                "color": "rgba(115, 191, 105, 0.75)",
-                "value": 0.5
-              },
-              {
-                "color": "orange",
-                "value": 4.0
               },
               {
                 "color": "red",
@@ -1315,8 +1349,8 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#73BF69",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "green"
                 }
               }
             ]
@@ -1330,9 +1364,17 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FADE2A",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
                 }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P50 (SLO ≤ 500ms)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 12
               }
             ]
           },
@@ -1345,8 +1387,22 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FF9830",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P50 (SLO ≤ 500ms)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 16
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "solid"
                 }
               }
             ]
@@ -1596,7 +1652,7 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "bars",
-            "fillOpacity": 80,
+            "fillOpacity": 85,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1605,7 +1661,7 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
@@ -1643,8 +1699,8 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#73BF69",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "green"
                 }
               }
             ]
@@ -1688,8 +1744,8 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#F2495C",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "red"
                 }
               }
             ]
@@ -1753,51 +1809,30 @@
         "type": "prometheus",
         "uid": "gmp"
       },
-      "description": "95th percentile pipeline latency from when the importer picks up and enqueues a record (req_timestamp) until the worker finishes writing it to OSV (excludes reimports).",
+      "description": "P95 end-to-end latency from importer discovery to worker availability by source (Top 15 slowest, internal KPI < 2h). Compact sparkline table replaces 15 overlapping lines for fast scanning.",
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
           "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
             },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "dashed"
-            }
+            "filterable": true,
+            "inspect": false
           },
-          "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "green",
                 "value": null
+              },
+              {
+                "color": "orange",
+                "value": 3600
               },
               {
                 "color": "red",
@@ -1805,35 +1840,61 @@
               }
             ]
           },
-          "unit": "s",
-          "min": 0
+          "unit": "s"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "source"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Source"
+              },
+              {
+                "id": "custom.width",
+                "value": 240
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Trend #A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "P95 Latency Trend (KPI < 2h)"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "drawStyle": "line",
+                  "fillOpacity": 20,
+                  "gradientMode": "opacity",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "showPoints": "never",
+                  "type": "sparkline"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
-        "h": 12,
+        "h": 9,
         "w": 24,
         "x": 0,
         "y": 48
       },
       "id": 9,
       "options": {
-        "legend": {
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ],
-          "displayMode": "table",
-          "placement": "right",
-          "showLegend": true,
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "cellHeight": "md",
+        "showHeader": true
       },
       "pluginVersion": "13.4.0",
       "targets": [
@@ -1848,7 +1909,272 @@
         }
       ],
       "title": "Importer-to-Available Pipeline Latency by Source — Top 15 Slowest (Internal KPI: < 2h)",
-      "type": "timeseries"
+      "transformations": [
+        {
+          "id": "timeSeriesTable",
+          "options": {
+            "A": {
+              "timeField": "Time"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 57
+      },
+      "id": 104,
+      "panels": [],
+      "title": "Upstream Feed Ingestion Staleness (Hours Since Last New Record)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "Distribution of hours since the last new vulnerability record across all tracked upstream sources (clamped at 168h / 7d so long-dormant sources group into the 7d+ bucket rather than compressing active feeds).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "semi-dark-purple"
+          },
+          "custom": {
+            "fillOpacity": 75,
+            "gradientMode": "scheme",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineWidth": 1,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 9,
+        "x": 0,
+        "y": 58
+      },
+      "id": 14,
+      "options": {
+        "bucketOffset": 0,
+        "combine": false,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "clamp_max((time() - max by (source) (osv_importer_last_new_record_timestamp_seconds{source=~\"$source\"})) / 3600, 168)",
+          "instant": true,
+          "legendFormat": "Freshness Age (h, capped 7d)",
+          "refId": "A"
+        }
+      ],
+      "title": "Feed Freshness Distribution (0–168h / 7d+)",
+      "type": "histogram"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "All tracked upstream sources sorted stalest-first with hours since the last new record (green <24h, orange 24–48h, red >48h) and relative last-seen timestamp. Use column filters to search.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Source"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 210
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hours Since Last Record"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 185
+              },
+              {
+                "id": "unit",
+                "value": "h"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "mode": "basic",
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 24
+                    },
+                    {
+                      "color": "red",
+                      "value": 48
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last New Record"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 15,
+        "x": 9,
+        "y": 58
+      },
+      "id": 15,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Hours Since Last Record"
+          }
+        ]
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "(time() - max by (source) (osv_importer_last_new_record_timestamp_seconds{source=~\"$source\"})) / 3600",
+          "format": "table",
+          "instant": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "max by (source) (osv_importer_last_new_record_timestamp_seconds{source=~\"$source\"}) * 1000",
+          "format": "table",
+          "instant": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Feed Ingestion Staleness — All Sources (Sorted Stalest First)",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "source": 0,
+              "Value #A": 1,
+              "Value #B": 2
+            },
+            "renameByName": {
+              "source": "Source",
+              "Value #A": "Hours Since Last Record",
+              "Value #B": "Last New Record"
+            }
+          }
+        }
+      ],
+      "type": "table"
     }
   ],
   "refresh": "30s",

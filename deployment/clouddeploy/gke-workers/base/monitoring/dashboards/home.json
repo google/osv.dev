@@ -24,7 +24,7 @@
     {
       "datasource": null,
       "gridPos": {
-        "h": 10,
+        "h": 9,
         "w": 16,
         "x": 0,
         "y": 0
@@ -42,7 +42,7 @@
       "datasource": null,
       "description": "Automatically lists every provisioned dashboard tagged with 'osv'. New dashboards appear here automatically.",
       "gridPos": {
-        "h": 10,
+        "h": 9,
         "w": 8,
         "x": 16,
         "y": 0
@@ -71,7 +71,856 @@
         "h": 1,
         "w": 24,
         "x": 0,
+        "y": 9
+      },
+      "id": 101,
+      "panels": [],
+      "title": "Live OSV Pipeline Topology (Click any node to open its dashboard)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "Live metric-annotated map of the OSV.dev ingestion and serving pipeline. Click any node to drill into its dashboard.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sources"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Queue Backlog"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total Vulns"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gitter Disk %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "API RPS"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "reqps"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Web RPS"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "reqps"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
         "y": 10
+      },
+      "id": 20,
+      "options": {
+        "inlineEditing": false,
+        "panZoom": false,
+        "root": {
+          "background": {
+            "color": {
+              "fixed": "transparent"
+            }
+          },
+          "border": {
+            "color": {
+              "fixed": "transparent"
+            }
+          },
+          "constraint": {
+            "horizontal": "left",
+            "vertical": "top"
+          },
+          "elements": [
+            {
+              "background": {
+                "color": {
+                  "fixed": "#1f2937"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "#5794F2"
+                },
+                "width": 2
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#e5e7eb"
+                },
+                "size": 12,
+                "text": {
+                  "fixed": "Advisory Sources"
+                },
+                "valign": "top"
+              },
+              "connections": [
+                {
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 2
+                  },
+                  "source": {
+                    "x": 1,
+                    "y": 0
+                  },
+                  "target": {
+                    "x": -1,
+                    "y": 0
+                  },
+                  "targetName": "node-queue"
+                }
+              ],
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Data Quality & Feed Freshness",
+                  "url": "/d/osv-data-quality-drift"
+                }
+              ],
+              "name": "node-sources",
+              "placement": {
+                "height": 86,
+                "left": 20,
+                "top": 28,
+                "width": 155
+              },
+              "type": "rectangle"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#73BF69"
+                },
+                "size": 20,
+                "text": {
+                  "field": "Sources",
+                  "mode": "field"
+                },
+                "valign": "middle"
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Data Quality & Feed Freshness",
+                  "url": "/d/osv-data-quality-drift"
+                }
+              ],
+              "name": "val-sources",
+              "placement": {
+                "height": 42,
+                "left": 25,
+                "top": 62,
+                "width": 145
+              },
+              "type": "metric-value"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "#1f2937"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "#FADE2A"
+                },
+                "width": 2
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#e5e7eb"
+                },
+                "size": 12,
+                "text": {
+                  "fixed": "Pub/Sub Queue Backlog"
+                },
+                "valign": "top"
+              },
+              "connections": [
+                {
+                  "color": {
+                    "fixed": "#FADE2A"
+                  },
+                  "size": {
+                    "fixed": 2
+                  },
+                  "source": {
+                    "x": 1,
+                    "y": 0
+                  },
+                  "target": {
+                    "x": -1,
+                    "y": 0
+                  },
+                  "targetName": "node-dataset"
+                }
+              ],
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Pipeline & Ingestion Ops",
+                  "url": "/d/osv-pipeline-ingestion-ops"
+                }
+              ],
+              "name": "node-queue",
+              "placement": {
+                "height": 86,
+                "left": 220,
+                "top": 28,
+                "width": 165
+              },
+              "type": "rectangle"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#FADE2A"
+                },
+                "size": 20,
+                "text": {
+                  "field": "Queue Backlog",
+                  "mode": "field"
+                },
+                "valign": "middle"
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Pipeline & Ingestion Ops",
+                  "url": "/d/osv-pipeline-ingestion-ops"
+                }
+              ],
+              "name": "val-queue",
+              "placement": {
+                "height": 42,
+                "left": 225,
+                "top": 62,
+                "width": 155
+              },
+              "type": "metric-value"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "#1f2937"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "#B877D9"
+                },
+                "width": 2
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#e5e7eb"
+                },
+                "size": 12,
+                "text": {
+                  "fixed": "OSV Dataset (GCS/DS)"
+                },
+                "valign": "top"
+              },
+              "connections": [
+                {
+                  "color": {
+                    "fixed": "#B877D9"
+                  },
+                  "size": {
+                    "fixed": 2
+                  },
+                  "source": {
+                    "x": 1,
+                    "y": 0.35
+                  },
+                  "target": {
+                    "x": -1,
+                    "y": 0
+                  },
+                  "targetName": "node-api"
+                },
+                {
+                  "color": {
+                    "fixed": "#B877D9"
+                  },
+                  "size": {
+                    "fixed": 2
+                  },
+                  "source": {
+                    "x": 1,
+                    "y": -0.35
+                  },
+                  "target": {
+                    "x": -1,
+                    "y": 0
+                  },
+                  "targetName": "node-web"
+                }
+              ],
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Data Quality & Drift",
+                  "url": "/d/osv-data-quality-drift"
+                }
+              ],
+              "name": "node-dataset",
+              "placement": {
+                "height": 86,
+                "left": 430,
+                "top": 28,
+                "width": 175
+              },
+              "type": "rectangle"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#D3A4F9"
+                },
+                "size": 20,
+                "text": {
+                  "field": "Total Vulns",
+                  "mode": "field"
+                },
+                "valign": "middle"
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Data Quality & Drift",
+                  "url": "/d/osv-data-quality-drift"
+                }
+              ],
+              "name": "val-dataset",
+              "placement": {
+                "height": 42,
+                "left": 435,
+                "top": 62,
+                "width": 165
+              },
+              "type": "metric-value"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "#1f2937"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "#FF9830"
+                },
+                "width": 2
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#e5e7eb"
+                },
+                "size": 12,
+                "text": {
+                  "fixed": "Gitter Git Cache Disk"
+                },
+                "valign": "top"
+              },
+              "connections": [
+                {
+                  "color": {
+                    "fixed": "#FF9830"
+                  },
+                  "size": {
+                    "fixed": 2
+                  },
+                  "source": {
+                    "x": 0,
+                    "y": 1
+                  },
+                  "target": {
+                    "x": 0,
+                    "y": -1
+                  },
+                  "targetName": "node-dataset"
+                }
+              ],
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Gitter & Recoverer Deep Dive",
+                  "url": "/d/osv-gitter-recoverer"
+                }
+              ],
+              "name": "node-gitter",
+              "placement": {
+                "height": 86,
+                "left": 430,
+                "top": 160,
+                "width": 175
+              },
+              "type": "rectangle"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#FF9830"
+                },
+                "size": 20,
+                "text": {
+                  "field": "Gitter Disk %",
+                  "mode": "field"
+                },
+                "valign": "middle"
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Gitter & Recoverer Deep Dive",
+                  "url": "/d/osv-gitter-recoverer"
+                }
+              ],
+              "name": "val-gitter",
+              "placement": {
+                "height": 42,
+                "left": 435,
+                "top": 194,
+                "width": 165
+              },
+              "type": "metric-value"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "#1f2937"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "#73BF69"
+                },
+                "width": 2
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#e5e7eb"
+                },
+                "size": 12,
+                "text": {
+                  "fixed": "Public API (osv-grpc-v1)"
+                },
+                "valign": "top"
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open API Serving & Analytics",
+                  "url": "/d/osv-api-serving"
+                }
+              ],
+              "name": "node-api",
+              "placement": {
+                "height": 86,
+                "left": 665,
+                "top": 18,
+                "width": 175
+              },
+              "type": "rectangle"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#73BF69"
+                },
+                "size": 20,
+                "text": {
+                  "field": "API RPS",
+                  "mode": "field"
+                },
+                "valign": "middle"
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open API Serving & Analytics",
+                  "url": "/d/osv-api-serving"
+                }
+              ],
+              "name": "val-api",
+              "placement": {
+                "height": 42,
+                "left": 670,
+                "top": 52,
+                "width": 165
+              },
+              "type": "metric-value"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "#1f2937"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "#56A64B"
+                },
+                "width": 2
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#e5e7eb"
+                },
+                "size": 12,
+                "text": {
+                  "fixed": "Website (osv.dev)"
+                },
+                "valign": "top"
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Executive Overview",
+                  "url": "/d/osv-executive-overview"
+                }
+              ],
+              "name": "node-web",
+              "placement": {
+                "height": 86,
+                "left": 665,
+                "top": 150,
+                "width": 175
+              },
+              "type": "rectangle"
+            },
+            {
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "config": {
+                "align": "center",
+                "color": {
+                  "fixed": "#73BF69"
+                },
+                "size": 20,
+                "text": {
+                  "field": "Web RPS",
+                  "mode": "field"
+                },
+                "valign": "middle"
+              },
+              "constraint": {
+                "horizontal": "left",
+                "vertical": "top"
+              },
+              "links": [
+                {
+                  "targetBlank": false,
+                  "title": "Open Executive Overview",
+                  "url": "/d/osv-executive-overview"
+                }
+              ],
+              "name": "val-web",
+              "placement": {
+                "height": 42,
+                "left": 670,
+                "top": 184,
+                "width": 165
+              },
+              "type": "metric-value"
+            }
+          ],
+          "name": "Element 1700000000000",
+          "placement": {
+            "height": 100,
+            "left": 0,
+            "top": 0,
+            "width": 100
+          },
+          "type": "frame"
+        },
+        "showAdvancedTypes": false,
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "count(osv_importer_last_new_record_timestamp_seconds)",
+          "instant": true,
+          "legendFormat": "Sources",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "sum(pubsub_googleapis_com:subscription_num_undelivered_messages{subscription_id=\"default\"}) or vector(0)",
+          "instant": true,
+          "legendFormat": "Queue Backlog",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "sum(osv_dataset_total_vulnerabilities{ecosystem=\"all\"})",
+          "instant": true,
+          "legendFormat": "Total Vulns",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "(sum(osv_gitter_disk_used_bytes) / sum(osv_gitter_disk_total_bytes)) * 100",
+          "instant": true,
+          "legendFormat": "Gitter Disk %",
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\"}[5m]))",
+          "instant": true,
+          "legendFormat": "API RPS",
+          "refId": "E"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-website\", monitored_resource=\"cloud_run_revision\"}[5m]))",
+          "instant": true,
+          "legendFormat": "Web RPS",
+          "refId": "F"
+        }
+      ],
+      "title": "OSV.dev Live Pipeline Map",
+      "type": "canvas"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 19
       },
       "id": 100,
       "panels": [],
@@ -122,7 +971,7 @@
         "h": 5,
         "w": 6,
         "x": 0,
-        "y": 11
+        "y": 20
       },
       "id": 10,
       "options": {
@@ -198,7 +1047,7 @@
         "h": 5,
         "w": 6,
         "x": 6,
-        "y": 11
+        "y": 20
       },
       "id": 11,
       "options": {
@@ -273,7 +1122,7 @@
         "h": 5,
         "w": 6,
         "x": 12,
-        "y": 11
+        "y": 20
       },
       "id": 12,
       "options": {
@@ -353,7 +1202,7 @@
         "h": 5,
         "w": 6,
         "x": 18,
-        "y": 11
+        "y": 20
       },
       "id": 13,
       "options": {

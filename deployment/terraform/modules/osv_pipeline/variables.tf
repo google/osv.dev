@@ -42,7 +42,7 @@ variable "postgres_ipv4_enabled" {
 
 variable "postgres_migration_subnetwork" {
   type        = string
-  description = "Subnetwork in the default VPC (within var.postgres_region) used by the osv-db-migrate Cloud Run Job for Direct VPC Egress."
+  description = "Subnetwork in the default VPC (within var.postgres_region) used by the osv-db-migrate and osv-sourcerepo-sync Cloud Run Jobs for Direct VPC Egress."
   default     = "default"
 }
 
@@ -57,6 +57,12 @@ variable "migrator_service_account_id" {
   type        = string
   description = "The ID to use for the Cloud Run Job database migrations service account (max 30 characters)."
   default     = "osv-migrator"
+}
+
+variable "sourcerepo_sync_service_account_id" {
+  type        = string
+  description = "The ID to use for the Cloud Run Job SourceRepository sync service account (max 30 characters)."
+  default     = "osv-sourcerepo-sync"
 }
 
 variable "deployment_service_account_email" {
@@ -80,6 +86,12 @@ variable "enable_gke_metadata" {
 variable "migrator_deployer_service_account_emails" {
   type        = list(string)
   description = "Service account emails allowed to actAs the database migrations service account (roles/iam.serviceAccountUser) when updating/executing the osv-db-migrate Cloud Run Job."
+  default     = []
+}
+
+variable "sourcerepo_sync_deployer_service_account_emails" {
+  type        = list(string)
+  description = "Service account emails allowed to actAs the SourceRepository sync service account (roles/iam.serviceAccountUser) when updating/executing the osv-sourcerepo-sync Cloud Run Job."
   default     = []
 }
 

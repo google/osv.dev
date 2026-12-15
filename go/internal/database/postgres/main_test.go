@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -53,12 +54,13 @@ func migrationsFS() fs.FS {
 }
 
 const (
-	testPostgresURLEnv     = "TEST_POSTGRES_URL"
-	testPostgresImageEnv   = "TEST_POSTGRES_IMAGE"
-	defaultPostgresImage   = "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
-	postgresStartupTimeout = 60 * time.Second
-	postgresOpTimeout      = 30 * time.Second
-	testPoolMaxConns       = 10
+	testPostgresURLEnv           = "TEST_POSTGRES_URL"
+	testPostgresImageEnv         = "TEST_POSTGRES_IMAGE"
+	testPostgresDockerNetworkEnv = "TEST_POSTGRES_DOCKER_NETWORK"
+	defaultPostgresImage         = "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
+	postgresStartupTimeout       = 60 * time.Second
+	postgresOpTimeout            = 30 * time.Second
+	testPoolMaxConns             = 10
 )
 
 type postgresTestHarness struct {
@@ -136,6 +138,11 @@ func startPostgresContainer(ctx context.Context, runID string) (string, string, 
 		return "", "", fmt.Errorf("invalid %s value %q", testPostgresImageEnv, image)
 	}
 
+	dockerNetwork := os.Getenv(testPostgresDockerNetworkEnv)
+	if strings.HasPrefix(dockerNetwork, "-") || strings.ContainsAny(dockerNetwork, " \t\r\n") {
+		return "", "", fmt.Errorf("invalid %s value %q", testPostgresDockerNetworkEnv, dockerNetwork)
+	}
+
 	password, err := randomHex(16)
 	if err != nil {
 		return "", "", fmt.Errorf("generate postgres password: %w", err)
@@ -149,7 +156,13 @@ func startPostgresContainer(ctx context.Context, runID string) (string, string, 
 		"run", "-d",
 		"--name", containerName,
 		"--security-opt=no-new-privileges:true",
-		"-p", "127.0.0.1::5432",
+	}
+	if dockerNetwork != "" {
+		args = append(args, "--network", dockerNetwork)
+	} else {
+		args = append(args, "-p", "127.0.0.1::5432")
+	}
+	args = append(args,
 		"-e", "POSTGRES_USER=postgres",
 		"-e", "POSTGRES_PASSWORD",
 		"--tmpfs", "/var/lib/postgresql:rw",
@@ -158,9 +171,9 @@ func startPostgresContainer(ctx context.Context, runID string) (string, string, 
 		"-c", "synchronous_commit=off",
 		"-c", "full_page_writes=off",
 		"-c", "max_connections=200",
-	}
+	)
 
-	//nolint:gosec // args are constructed from fixed flags and a validated image reference.
+	//nolint:gosec // args are constructed from fixed flags and validated image/network values.
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Env = append(os.Environ(), "POSTGRES_PASSWORD="+password)
 	var stdout, stderr bytes.Buffer
@@ -178,6 +191,14 @@ func startPostgresContainer(ctx context.Context, runID string) (string, string, 
 		stopPostgresContainer(context.WithoutCancel(ctx), containerName)
 
 		return "", "", fmt.Errorf("docker run %s returned empty container ID\nstderr:\n%s", image, stderr.String())
+	}
+
+	if dockerNetwork != "" {
+		// On user-defined Docker networks (such as Cloud Build's "cloudbuild"
+		// network), Docker's embedded DNS resolves sibling containers by name.
+		adminURL := fmt.Sprintf("postgres://postgres:%s@%s/postgres?sslmode=disable", password, net.JoinHostPort(containerName, "5432"))
+
+		return cid, adminURL, nil
 	}
 
 	portCmd := exec.CommandContext(ctx, "docker", "port", cid, "5432/tcp")

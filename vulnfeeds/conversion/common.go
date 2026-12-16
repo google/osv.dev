@@ -316,6 +316,21 @@ func GitVersionsToCommits(versionRanges []models.RangeWithMetadata, repos []stri
 	unresolvedRanges := versionRanges
 	var successfulRepos []string
 
+	type canonicalResult struct {
+		url string
+		err error
+	}
+	canonicalCache := make(map[string]canonicalResult)
+	resolveCanonical := func(rawRepo string) (string, error) {
+		if res, ok := canonicalCache[rawRepo]; ok {
+			return res.url, res.err
+		}
+		canonical, err := git.FindCanonicalLink(rawRepo, httpClient, cache)
+		canonicalCache[rawRepo] = canonicalResult{url: canonical, err: err}
+
+		return canonical, err
+	}
+
 	// claimedRepos tracks repositories explicitly specified in version ranges.
 	// This prevents generic version ranges (without a repo) from being processed
 	// against repositories that are explicitly targeted by other ranges.
@@ -323,7 +338,7 @@ func GitVersionsToCommits(versionRanges []models.RangeWithMetadata, repos []stri
 	for _, vr := range versionRanges {
 		if vr.Range.GetRepo() != "" {
 			claimedRepos[vr.Range.GetRepo()] = true // Always claim the raw repository URL.
-			canonicalRepo, err := git.FindCanonicalLink(vr.Range.GetRepo(), httpClient, cache)
+			canonicalRepo, err := resolveCanonical(vr.Range.GetRepo())
 			if err != nil {
 				if git.IsRateLimit(err) {
 					metrics.SetError(err)
@@ -344,7 +359,7 @@ func GitVersionsToCommits(versionRanges []models.RangeWithMetadata, repos []stri
 			continue
 		}
 
-		repo, err := git.FindCanonicalLink(repo, httpClient, cache)
+		repo, err := resolveCanonical(repo)
 		if err != nil {
 			metrics.AddNotef("Failed to find canonical link - %s %v", repo, err)
 			if git.IsRateLimit(err) {
@@ -390,7 +405,7 @@ func GitVersionsToCommits(versionRanges []models.RangeWithMetadata, repos []stri
 		for _, vr := range unresolvedRanges {
 			vRepo := vr.Range.GetRepo()
 			if vRepo != "" {
-				canonicalVRepo, err := git.FindCanonicalLink(vRepo, httpClient, cache)
+				canonicalVRepo, err := resolveCanonical(vRepo)
 				if err != nil {
 					if git.IsRateLimit(err) {
 						metrics.SetError(err)

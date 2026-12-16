@@ -26,7 +26,7 @@ spec:
         - name: OSV_NORMALIZE_MATCH_NAMES
           value: "true"
         - name: POSTGRES_SHADOW_RATE
-          value: "0.0"
+          value: "0.1"
         - name: POSTGRES_HOST
           value: "10.25.1.7"
         - name: POSTGRES_PORT

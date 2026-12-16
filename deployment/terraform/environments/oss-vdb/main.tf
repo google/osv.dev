@@ -35,6 +35,10 @@ module "osv_pipeline" {
     "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com",
     var.terraform_service_account_email,
   ])
+  sourcerepo_sync_deployer_service_account_emails = compact([
+    "${google_service_account.deployment_service.account_id}@${google_service_account.deployment_service.project}.iam.gserviceaccount.com",
+    var.terraform_service_account_email,
+  ])
   vulnerabilities_export_bucket                  = "osv-vulnerabilities"
   public_export_bucket                           = true
   affected_commits_backups_bucket                = "osv-affected-commits"
@@ -247,7 +251,7 @@ terraform {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Service account used to apply Terraform changes (granted actAs on the frontend and migrator service accounts)."
+  description = "Service account used to apply Terraform changes (granted actAs on the frontend, migrator, and sourcerepo-sync service accounts)."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 

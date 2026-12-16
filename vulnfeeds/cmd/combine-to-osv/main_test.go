@@ -1563,3 +1563,22 @@ func TestReadAndCombineWorker_Withdrawn(t *testing.T) {
 		t.Errorf("withdrawn IDs mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestIsReferencesOnly(t *testing.T) {
+	tests := []struct {
+		ds   string
+		want bool
+	}{
+		{`{"extracted_events": [{"source": "REFERENCES_COMMIT"}, {"source": "REFERENCES_TAG"}]}`, true},
+		{`{"extracted_events": [{"source": "DESCRIPTION"}, {"source": "REFERENCES_COMMIT"}]}`, false},
+		{`{"source": ["REFERENCES_TAG"]}`, true},
+		{`{"source": "AFFECTED_FIELD"}`, false},
+	}
+
+	for _, tc := range tests {
+		r := &osvschema.Range{DatabaseSpecific: mustParseDBSpecific(t, tc.ds)}
+		if got := isReferencesOnly(r); got != tc.want {
+			t.Errorf("isReferencesOnly(%s) = %v, want %v", tc.ds, got, tc.want)
+		}
+	}
+}

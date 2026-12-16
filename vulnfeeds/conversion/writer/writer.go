@@ -548,7 +548,7 @@ func UploadVulnIfChangedAsync(gcsHelper *gcs.Helper, prefix string, vuln *osvsch
 	return nil
 }
 
-// UploadMetricsToGCSAsync marshals ConversionMetrics to JSON and schedules it for upload via the Helper pool.
+// UploadMetricsToGCSAsync marshals ConversionMetrics to JSON and schedules it for upload via the Helper pool if it has changed.
 func UploadMetricsToGCSAsync(gcsHelper *gcs.Helper, prefix string, cveID models.CVEID, metrics *models.ConversionMetrics) error {
 	if metrics == nil || cveID == "" {
 		return errors.New("invalid metrics or CVE ID provided")
@@ -564,9 +564,12 @@ func UploadMetricsToGCSAsync(gcsHelper *gcs.Helper, prefix string, cveID models.
 		return fmt.Errorf("failed to marshal metrics for %s: %w", cveID, err)
 	}
 
+	hash := sha256.Sum256(data)
+	hexHash := hex.EncodeToString(hash[:])
+
 	reader := bytes.NewReader(data)
 
-	gcsHelper.Upload(objectName, reader, "", "application/json")
+	gcsHelper.Upload(objectName, reader, hexHash, "application/json")
 
 	return nil
 }

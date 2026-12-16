@@ -36,6 +36,9 @@ steps:
   args: ['bash', '-ex', 'run_tests.sh']
   env:
     - 'BUILD_ID=$BUILD_ID'
+    # Attach ephemeral Postgres test containers to Cloud Build's Docker network
+    # so the step container can reach them by container name instead of host loopback.
+    - 'TEST_POSTGRES_DOCKER_NETWORK=cloudbuild'
   waitFor: ['init']
 
 timeout: 7200s

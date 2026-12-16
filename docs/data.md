@@ -79,6 +79,8 @@ The following ecosystems have vulnerabilities encoded in this format:
     ([Apache 2.0](https://github.com/docker-hardened-images/advisories/blob/main/LICENSE))
 -   Echo
     (CC-BY 4.0)
+-   [Gradle Advisory Database](https://github.com/gradle/advisory-database)
+    ([Apache 2.0](https://github.com/gradle/advisory-database/blob/main/LICENSE))
 -   [Julia Security Advisories](https://github.com/JuliaLang/SecurityAdvisories.jl)
     ([CC-BY 4.0](https://github.com/JuliaLang/SecurityAdvisories.jl/blob/main/LICENSE.md))
 -   MinimOS

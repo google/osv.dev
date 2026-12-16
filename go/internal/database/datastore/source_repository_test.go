@@ -352,3 +352,212 @@ func TestSourceRepositoryStore_ArchivedOmitEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceRepositoryStore_UpsertConfigPreservesSyncState(t *testing.T) {
+	ctx := context.Background()
+	dsClient := testutils.MustNewDatastoreClientForTesting(t)
+	store := NewSourceRepositoryStore(dsClient)
+
+	lastUpdated := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	httpLastMod := time.Date(2026, 12, 9, 8, 30, 0, 0, time.UTC)
+
+	t.Run("Git preserves last_synced_hash", func(t *testing.T) {
+		initial := &models.SourceRepository{
+			Name:       "upsert-git",
+			Type:       models.SourceRepositoryTypeGit,
+			IDPrefixes: []string{"GIT-"},
+			Extension:  ".json",
+			Git: &models.SourceRepoGit{
+				URL:              "https://example.com/old.git",
+				Branch:           "main",
+				Path:             "old",
+				LastSyncedCommit: "deadbeef1234",
+			},
+			GitAnalysis: &models.GitAnalysisConfig{},
+		}
+		if err := store.Update(ctx, initial.Name, initial); err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+
+		updated := &models.SourceRepository{
+			Name:       "upsert-git",
+			Type:       models.SourceRepositoryTypeGit,
+			IDPrefixes: []string{"GIT-", "GIT2-"},
+			Strictness: true,
+			Archived:   true,
+			Extension:  ".yaml",
+			WorkPool:   "cves",
+			Git: &models.SourceRepoGit{
+				URL:              "https://example.com/new.git",
+				Branch:           "osv",
+				Path:             "new",
+				LastSyncedCommit: "should-be-ignored",
+			},
+			GitAnalysis: &models.GitAnalysisConfig{
+				ConsiderAllBranches: true,
+			},
+		}
+		if err := store.UpsertConfig(ctx, updated); err != nil {
+			t.Fatalf("UpsertConfig() error = %v", err)
+		}
+
+		got, err := store.Get(ctx, "upsert-git")
+		if err != nil {
+			t.Fatalf("Get() error = %v", err)
+		}
+		want := *updated
+		wantGit := *updated.Git
+		wantGit.LastSyncedCommit = "deadbeef1234"
+		want.Git = &wantGit
+		if diff := cmp.Diff(&want, got, cmpopts.EquateEmpty()); diff != "" {
+			t.Errorf("UpsertConfig() mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("REST preserves timestamps and runtime flags", func(t *testing.T) {
+		initial := &models.SourceRepository{
+			Name: "upsert-rest",
+			Type: models.SourceRepositoryTypeREST,
+			REST: &models.SourceRepoREST{
+				URL:                     "https://example.com/old.json",
+				LastUpdated:             &lastUpdated,
+				HTTPLastModified:        &httpLastMod,
+				IgnoreLastImportTime:    true,
+				IgnoreDeletionThreshold: true,
+			},
+			GitAnalysis: &models.GitAnalysisConfig{},
+		}
+		if err := store.Update(ctx, initial.Name, initial); err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+
+		updated := &models.SourceRepository{
+			Name:       "upsert-rest",
+			Type:       models.SourceRepositoryTypeREST,
+			Strictness: true,
+			REST: &models.SourceRepoREST{
+				URL: "https://example.com/new.json",
+			},
+			GitAnalysis: &models.GitAnalysisConfig{IgnoreGit: true},
+		}
+		if err := store.UpsertConfig(ctx, updated); err != nil {
+			t.Fatalf("UpsertConfig() error = %v", err)
+		}
+
+		got, err := store.Get(ctx, "upsert-rest")
+		if err != nil {
+			t.Fatalf("Get() error = %v", err)
+		}
+		want := *updated
+		want.REST = &models.SourceRepoREST{
+			URL:                     "https://example.com/new.json",
+			LastUpdated:             &lastUpdated,
+			HTTPLastModified:        &httpLastMod,
+			IgnoreLastImportTime:    true,
+			IgnoreDeletionThreshold: true,
+		}
+		if diff := cmp.Diff(&want, got, cmpopts.EquateEmpty()); diff != "" {
+			t.Errorf("UpsertConfig() mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("Create ignores input sync state", func(t *testing.T) {
+		created := &models.SourceRepository{
+			Name: "upsert-new",
+			Type: models.SourceRepositoryTypeBucket,
+			Bucket: &models.SourceRepoBucket{
+				Name:                    "new-bucket",
+				Path:                    "vulns",
+				LastUpdated:             &lastUpdated,
+				IgnoreDeletionThreshold: true,
+			},
+			GitAnalysis: &models.GitAnalysisConfig{},
+		}
+		if err := store.UpsertConfig(ctx, created); err != nil {
+			t.Fatalf("UpsertConfig() error = %v", err)
+		}
+
+		got, err := store.Get(ctx, "upsert-new")
+		if err != nil {
+			t.Fatalf("Get() error = %v", err)
+		}
+		if got.Bucket.LastUpdated != nil || got.Bucket.IgnoreDeletionThreshold {
+			t.Errorf("expected zero sync state on create, got %+v", got.Bucket)
+		}
+	})
+
+	t.Run("Type change resets sync state", func(t *testing.T) {
+		initial := &models.SourceRepository{
+			Name: "upsert-retype",
+			Type: models.SourceRepositoryTypeGit,
+			Git: &models.SourceRepoGit{
+				URL:              "https://example.com/repo.git",
+				LastSyncedCommit: "abc123",
+			},
+			GitAnalysis: &models.GitAnalysisConfig{},
+		}
+		if err := store.Update(ctx, initial.Name, initial); err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+
+		retyped := &models.SourceRepository{
+			Name: "upsert-retype",
+			Type: models.SourceRepositoryTypeREST,
+			REST: &models.SourceRepoREST{
+				URL: "https://example.com/all.json",
+			},
+			GitAnalysis: &models.GitAnalysisConfig{},
+		}
+		if err := store.UpsertConfig(ctx, retyped); err != nil {
+			t.Fatalf("UpsertConfig() error = %v", err)
+		}
+
+		var raw SourceRepository
+		if err := dsClient.Get(ctx, datastore.NameKey("SourceRepository", "upsert-retype", nil), &raw); err != nil {
+			t.Fatalf("Get() raw error = %v", err)
+		}
+		if raw.LastSyncedHash != "" {
+			t.Errorf("expected LastSyncedHash cleared on type change, got %q", raw.LastSyncedHash)
+		}
+	})
+
+	t.Run("Rejects oss-fuzz", func(t *testing.T) {
+		err := store.UpsertConfig(ctx, &models.SourceRepository{
+			Name: "oss-fuzz",
+			Type: models.SourceRepositoryTypeGit,
+			Git:  &models.SourceRepoGit{URL: "https://example.com/oss-fuzz.git"},
+		})
+		if err == nil {
+			t.Fatal("expected error for oss-fuzz, got nil")
+		}
+	})
+}
+
+func TestSourceRepositoryStore_Delete(t *testing.T) {
+	ctx := context.Background()
+	dsClient := testutils.MustNewDatastoreClientForTesting(t)
+	store := NewSourceRepositoryStore(dsClient)
+
+	repo := &models.SourceRepository{
+		Name:        "delete-me",
+		Type:        models.SourceRepositoryTypeGit,
+		Git:         &models.SourceRepoGit{URL: "https://example.com/delete.git"},
+		GitAnalysis: &models.GitAnalysisConfig{},
+	}
+	if err := store.UpsertConfig(ctx, repo); err != nil {
+		t.Fatalf("UpsertConfig() error = %v", err)
+	}
+	if err := store.Delete(ctx, "delete-me"); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	if _, err := store.Get(ctx, "delete-me"); !errors.Is(err, models.ErrNotFound) {
+		t.Fatalf("Get() after Delete() error = %v, want models.ErrNotFound", err)
+	}
+
+	if err := store.Delete(ctx, "oss-fuzz"); err == nil {
+		t.Fatal("Delete(oss-fuzz) expected error, got nil")
+	}
+	if err := store.Delete(ctx, ""); err == nil {
+		t.Fatal("Delete(\"\") expected error, got nil")
+	}
+}

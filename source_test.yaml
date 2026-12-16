@@ -12,7 +12,6 @@
   ignore_git: False
   human_link: 'https://errata.almalinux.org/{{ index .Ecosystems 0 | field ":" 1 }}/{{ .ID | replace ":" "-" }}.html'
   link: 'https://github.com/AlmaLinux/osv-database/blob/master/'
-  editable: False
   strict_validation: True
 
 - name: 'almalinux-alea'
@@ -28,7 +27,6 @@
   ignore_git: False
   human_link: 'https://errata.almalinux.org/{{ index .Ecosystems 0 | field ":" 1 }}/{{ .ID | replace ":" "-" }}.html'
   link: 'https://github.com/AlmaLinux/osv-database/blob/master/'
-  editable: False
   strict_validation: True
 
 - name: 'almalinux-alsa'
@@ -44,7 +42,6 @@
   ignore_git: False
   human_link: 'https://errata.almalinux.org/{{ index .Ecosystems 0 | field ":" 1 }}/{{ .ID | replace ":" "-" }}.html'
   link: 'https://github.com/AlmaLinux/osv-database/blob/master/'
-  editable: False
   strict_validation: True
 
 - name: 'alpine'
@@ -60,7 +57,6 @@
   ignore_git: True
   human_link: 'https://security.alpinelinux.org/vuln/{{ .ID | replace "ALPINE-" "" }}'
   link: 'https://storage.googleapis.com/osv-test-cve-osv-conversion/'
-  editable: False
   strict_validation: True
 
 - name: 'android'
@@ -74,7 +70,6 @@
   accepted_ecosystems: ['Android']
   ignore_git: True
   link: 'https://storage.googleapis.com/android-osv-test/'
-  editable: False
   strict_validation: True
 
 - name: 'azurelinux'
@@ -89,7 +84,6 @@
   accepted_ecosystems: ['Azure Linux']
   ignore_git: False
   link: 'https://github.com/microsoft/AzureLinuxVulnerabilityData/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'bellsoft'
@@ -105,7 +99,6 @@
   ignore_git: False
   human_link: 'https://docs.bell-sw.com/security/cves/{{ .ID }}/'
   link: 'https://github.com/bell-sw/osv-database/blob/master/'
-  editable: False
   strict_validation: True
 
 - name: 'bitnami'
@@ -120,7 +113,6 @@
   accepted_ecosystems: ['Bitnami']
   ignore_git: False
   link: 'https://github.com/bitnami/vulndb/tree/main/'
-  editable: False
   strict_validation: True
 
 - name: 'chainguard'
@@ -128,7 +120,6 @@
   rest_api_url: 'https://advisories.cgr.dev/chainguard/v3/osv/all.json'
   type: 2
   ignore_patterns: []
-  directory_path: 'chainguard/osv'
   detect_cherrypicks: False
   extension: '.json'
   db_prefix: ['CGA-']
@@ -136,7 +127,6 @@
   ignore_git: True
   link: 'https://advisories.cgr.dev/chainguard/v3/osv/'
   human_link: 'https://images.chainguard.dev/security/{{ .ID }}'
-  editable: False
   strict_validation: True
 
 - name: 'cleanstart'
@@ -151,7 +141,6 @@
   accepted_ecosystems: ['CleanStart']
   ignore_git: True
   link: 'https://github.com/cleanstart-dev/cleanstart-security-advisories/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'curl'
@@ -159,15 +148,14 @@
   rest_api_url: 'https://curl.se/docs/vuln.json'
   type: 2
   ignore_patterns: []
-  directory_path: 'docs'
   detect_cherrypicks: False
+  consider_all_branches: True
   extension: '.json'
   db_prefix: ['CURL-']
   accepted_ecosystems: [] # None: There is no curl ecosystem, they just publish GIT advisories
   ignore_git: False
   human_link: 'https://curl.se/docs/{{ .ID | replace "CURL-" "" }}.html'
   link: 'https://curl.se/docs/'
-  editable: False
   strict_validation: True
 
 - name: 'cve-osv'
@@ -183,7 +171,7 @@
   ignore_git: False
   human_link: 'https://cve.org/CVERecord?id={{ .ID }}'
   link: 'https://storage.googleapis.com/osv-test-cve-osv-conversion/'
-  editable: False
+  work_pool: 'cves'
   strict_validation: True
 
 - name: 'debian-cve'
@@ -199,7 +187,6 @@
   ignore_git: True
   human_link: 'https://security-tracker.debian.org/tracker/{{ .ID | replace "DEBIAN-" "" }}'
   link: 'https://storage.googleapis.com/osv-test-debian-osv/'
-  editable: False
   strict_validation: True
 
 - name: 'debian-dla'
@@ -215,7 +202,6 @@
   ignore_git: True
   human_link: 'https://security-tracker.debian.org/tracker/{{ .ID }}'
   link: 'https://storage.googleapis.com/debian-osv/'
-  editable: False
   strict_validation: True
 
 - name: 'debian-dsa'
@@ -231,7 +217,6 @@
   ignore_git: True
   human_link: 'https://security-tracker.debian.org/tracker/{{ .ID }}'
   link: 'https://storage.googleapis.com/debian-osv/'
-  editable: False
   strict_validation: True
 
 - name: 'debian-dtsa'
@@ -247,7 +232,6 @@
   ignore_git: True
   human_link: 'https://security-tracker.debian.org/tracker/{{ .ID }}'
   link: 'https://storage.googleapis.com/debian-osv/'
-  editable: False
   strict_validation: True
 
 - name: 'dhi'
@@ -263,7 +247,6 @@
   ignore_git: True
   human_link: 'https://scout.docker.com/v/{{ .ID }}'
   link: 'https://github.com/docker-hardened-images/advisories-test/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'drupal'
@@ -278,7 +261,6 @@
   accepted_ecosystems: ['Packagist']
   ignore_git: True
   link: 'https://github.com/DrupalSecurityTeam/drupal-advisory-database/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'echo'
@@ -286,14 +268,12 @@
   rest_api_url: 'https://advisory.dev.echohq.com/osv/all.json'
   type: 2
   ignore_patterns: []
-  directory_path: 'osv'
   detect_cherrypicks: False
   extension: '.json'
   db_prefix: ['ECHO-']
   accepted_ecosystems: ['Echo']
   ignore_git: True
   link: 'https://advisory.echohq.com/osv/'
-  editable: False
   strict_validation: True
 
 - name: 'eef'
@@ -303,12 +283,8 @@
   accepted_ecosystems: ['Hex','npm']
   human_link: 'https://cna.erlef.org/osv/{{ .ID }}.html'
   link:  'https://cna.erlef.org/osv/'
-  directory_path: 'osv'
   extension: '.json'
   ignore_patterns: []
-  # Not directly editable, but we're happy to take suggestions:
-  # https://cna.erlef.org/contact
-  editable: False
   versions_from_repo: True
 
 - name: 'ghsa'
@@ -324,7 +300,6 @@
   ignore_git: False
   human_link: 'https://github.com/advisories/{{ .ID }}'
   link: 'https://github.com/github/advisory-database/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'go'
@@ -340,7 +315,6 @@
   ignore_git: True
   human_link: 'https://pkg.go.dev/vuln/{{ .ID }}'
   link: 'https://vuln.go.dev/'
-  editable: False
   strict_validation: True
 
 - name: 'gradle'
@@ -355,7 +329,6 @@
   accepted_ecosystems: ['Maven']
   ignore_git: True
   link: 'https://github.com/gradle/advisory-database/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'haskell'
@@ -370,8 +343,6 @@
   accepted_ecosystems: ['Hackage', 'GHC']
   ignore_git: False
   link: 'https://github.com/haskell/security-advisories/blob/generated/osv-export/'
-  editable: False
-  repo_username: 'git'
   strict_validation: True
 
 - name: 'julia'
@@ -387,8 +358,6 @@
   ignore_git: False
   human_link: 'https://github.com/JuliaLang/SecurityAdvisories.jl/blob/main/advisories/published/{{ .ID | field "-" 1 }}/{{ .ID }}.md'
   link: 'https://github.com/JuliaLang/SecurityAdvisories.jl/tree/generated/osv/'
-  editable: False
-  repo_username: 'git'
   strict_validation: True
 
 - name: 'lightwell'
@@ -404,7 +373,6 @@
   ignore_git: False
   human_link: 'https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/{{ .ID }}.json'
   link: 'https://github.com/project-lightwell/lightwell-osv/blob/main/'
-  editable: False
   strict_validation: False
 
 - name: 'mageia'
@@ -412,7 +380,6 @@
   rest_api_url: 'https://advisories.mageia.org/vulns.json'
   type: 2
   ignore_patterns: []
-  directory_path: .
   detect_cherrypicks: False
   extension: '.json'
   db_prefix: ['MGASA-']
@@ -420,7 +387,6 @@
   ignore_git: True
   human_link: 'https://advisories.mageia.org/{{ .ID }}.html'
   link: 'https://advisories.mageia.org/'
-  editable: False
   strict_validation: True
 
 - name: 'malicious-packages'
@@ -435,7 +401,6 @@
   accepted_ecosystems: ['*'] # All ecosystems (we trust malicious packages)
   ignore_git: False
   link: 'https://github.com/ossf/malicious-packages/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'minimos'
@@ -443,14 +408,12 @@
   rest_api_url: 'https://packages.mini.dev/advisories/osv/all.json'
   type: 2
   ignore_patterns: []
-  directory_path: 'advisories/osv'
   detect_cherrypicks: False
   extension: '.json'
   db_prefix: ['MINI-']
   accepted_ecosystems: ['MinimOS']
   ignore_git: True
   link: 'https://packages.mini.dev/advisories/osv/'
-  editable: False
   strict_validation: True
 
 - name: 'opam'
@@ -465,8 +428,6 @@
   accepted_ecosystems: ['opam']
   ignore_git: False
   link: 'https://github.com/ocaml/security-advisories/blob/generated-osv/'
-  editable: False
-  repo_username: 'git'
   strict_validation: True
 
 - name: 'openeuler'
@@ -474,7 +435,6 @@
   rest_api_url: 'https://repo.openeuler.org/security/data/osv/all.json'
   type: 2
   ignore_patterns: []
-  directory_path: 'security/data/osv'
   detect_cherrypicks: False
   extension: '.json'
   db_prefix: ['OESA-']
@@ -482,7 +442,6 @@
   ignore_git: True
   human_link: 'https://www.openeuler.org/en/security/security-bulletins/detail/?id=openEuler-SA-{{ .ID | replace "OESA-" "" }}'
   link: 'https://repo.openeuler.org/security/data/osv/'
-  editable: False
   strict_validation: True
 
 - name: 'test-oss-fuzz'
@@ -493,12 +452,12 @@
   # deliberately HTTPS due to lack of SSH credentials in Staging.
   repo_url: 'https://github.com/google/oss-fuzz-vulns.git'
   detect_cherrypicks: True
+  consider_all_branches: True
   extension: '.yaml'
   db_prefix: ['OSV-']
   accepted_ecosystems: ['OSS-Fuzz']
   ignore_git: False
   link: 'https://github.com/google/oss-fuzz-vulns/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'psf'
@@ -513,7 +472,6 @@
   accepted_ecosystems: [] # None: PSF only publishes GIT advisories for cpython
   ignore_git: False
   link: 'https://github.com/psf/advisory-database/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'python'
@@ -528,7 +486,6 @@
   accepted_ecosystems: ['PyPI']
   ignore_git: False
   link: 'https://github.com/pypa/advisory-database/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'r'
@@ -543,14 +500,12 @@
   accepted_ecosystems: ['CRAN', 'Bioconductor']
   ignore_git: False
   link: 'https://github.com/RConsortium/r-advisory-database/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'redhat'
   versions_from_repo: False
   rest_api_url: 'https://security.access.redhat.com/data/osv/all.json'
   type: 2
-  directory_path: 'data/osv'
   detect_cherrypicks: False
   ignore_patterns: []
   extension: '.json'
@@ -559,7 +514,6 @@
   ignore_git: False
   human_link: 'https://access.redhat.com/errata/{{ .ID }}'
   link: 'https://security.access.redhat.com/data/osv/'
-  editable: False
   strict_validation: True
 
 - name: 'rockylinux'
@@ -574,7 +528,6 @@
   ignore_git: False
   human_link: 'https://errata.rockylinux.org/{{ .ID }}'
   link: 'https://storage.googleapis.com/resf-osv-data/'
-  editable: False
   strict_validation: True
 
 - name: 'rockylinux-rxsa'
@@ -589,7 +542,6 @@
   ignore_git: False
   human_link: 'https://errata.rockylinux.org/{{ .ID }}'
   link: 'https://storage.googleapis.com/resf-osv-data/'
-  editable: False
   strict_validation: True
 
 - name: 'root'
@@ -597,7 +549,6 @@
   type: 2
   rest_api_url: 'https://api.root.io/external/osv/all.json'
   ignore_patterns: []
-  directory_path: 'osv'
   detect_cherrypicks: False
   extension: '.json'
   db_prefix: ['ROOT-']
@@ -605,7 +556,6 @@
   ignore_git: True
   human_link: 'https://root.io/security/{{ .ID }}'
   link: 'https://api.root.io/external/osv/'
-  editable: False
   strict_validation: True
 
 - name: 'rust'
@@ -622,8 +572,6 @@
   ignore_git: False
   human_link: 'https://rustsec.org/advisories/{{ .ID }}'
   link: 'https://github.com/rustsec/advisory-db/blob/osv/'
-  editable: False
-  repo_username: 'git'
   strict_validation: False
 
 - name: 'suse'
@@ -631,7 +579,6 @@
   rest_api_url: 'https://ftp.suse.com/pub/projects/security/osv/all.json'
   type: 2
   ignore_patterns: []
-  directory_path: 'pub/projects/security/osv'
   detect_cherrypicks: False
   extension: '.json'
   db_prefix: ['openSUSE-', 'SUSE-']
@@ -639,7 +586,6 @@
   ignore_git: True
   human_link: 'https://www.suse.com/support/update/announcement/{{ .ID | field ":" 0 | field "-" 2 }}/{{ .ID | replace ":" "" | lower }}/'
   link: 'https://ftp.suse.com/pub/projects/security/osv/'
-  editable: False
   strict_validation: True
 
 - name: 'tuxcare'
@@ -655,7 +601,6 @@
   accepted_ecosystems: ['TuxCare']
   ignore_git: False
   link: 'https://github.com/cloudlinux/tuxcare-osv/tree/osv-test/'
-  editable: False
   strict_validation: True
 
 - name: 'ubuntu-cve'
@@ -671,7 +616,6 @@
   ignore_git: False
   human_link: 'https://ubuntu.com/security/{{ .ID | replace "UBUNTU-" "" }}'
   link: 'https://github.com/canonical/ubuntu-security-notices/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'ubuntu-lsn'
@@ -687,7 +631,6 @@
   ignore_git: False
   human_link: 'https://ubuntu.com/security/notices/{{ .ID }}'
   link: 'https://github.com/canonical/ubuntu-security-notices/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'ubuntu-usn'
@@ -703,7 +646,6 @@
   ignore_git: False
   human_link: 'https://ubuntu.com/security/notices/{{ .ID }}'
   link: 'https://github.com/canonical/ubuntu-security-notices/blob/main/'
-  editable: False
   strict_validation: True
 
 - name: 'uvi'
@@ -718,9 +660,7 @@
   ignore_git: False
   human_link: 'https://data.gsd.id/{{ .ID }}'
   link: 'https://github.com/cloudsecurityalliance/gsd-database/blob/main/'
-  editable: False
   key_path: 'OSV'
-  repo_username: 'git'
   strict_validation: True
   archived: True
 
@@ -738,6 +678,4 @@
   ignore_git: False
   human_link: 'https://github.com/google/chromium-policy-vulnfeed/blob/main/advisories/'
   link: 'https://github.com/google/chromium-policy-vulnfeed/blob/main/'
-  editable: False
-  repo_username: 'git'
   strict_validation: True

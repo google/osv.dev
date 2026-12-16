@@ -41,6 +41,17 @@ func parseHumanLink(tmplStr string) (*template.Template, error) {
 	return template.New("human_link").Funcs(humanLinkFuncs).Parse(tmplStr)
 }
 
+// ValidateHumanLink checks that tmplStr is a valid Go text/template using the
+// supported human_link template functions.
+func ValidateHumanLink(tmplStr string) error {
+	if tmplStr == "" {
+		return nil
+	}
+	_, err := parseHumanLink(tmplStr)
+
+	return err
+}
+
 // RenderHumanLink renders a source's human_link template for the vulnerability.
 // The template is a Go text/template with the data in humanLinkData and the functions in humanLinkFuncs.
 // An error (e.g. a field index out of range) means no link should be shown.

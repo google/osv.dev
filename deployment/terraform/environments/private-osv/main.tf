@@ -6,7 +6,7 @@ variable "deployment_service_account_email" {
 
 variable "terraform_service_account_email" {
   type        = string
-  description = "Service account used to apply Terraform changes (granted actAs on the migrator service account)."
+  description = "Service account used to apply Terraform changes (granted actAs on the migrator and sourcerepo-sync service accounts)."
   default     = "terraform-apply@oss-vdb.iam.gserviceaccount.com"
 }
 
@@ -21,6 +21,10 @@ module "osv_pipeline" {
     var.deployment_service_account_email,
     var.terraform_service_account_email,
   ])
+  sourcerepo_sync_deployer_service_account_emails = compact([
+    var.deployment_service_account_email,
+    var.terraform_service_account_email,
+  ])
   vulnerabilities_export_bucket              = "private-osv-vulnerabilities"
   affected_commits_backups_bucket            = "private-osv-affected-commits-backups"
   pubsub_topic_name                          = "osv-work"
@@ -30,6 +34,7 @@ module "osv_pipeline" {
   cluster_name                               = "workers"
   cluster_location                           = "us-west2-c"
   cluster_master_cidr                        = "172.16.0.64/28"
+  enable_workload_identity                   = true
   gitter_disk_name                           = "gitter-disk"
   gitter_disk_size_gb                        = 6144
   subnet_name                                = "osv-subnet"

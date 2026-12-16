@@ -16,8 +16,10 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -33,9 +35,10 @@ import (
 var (
 	versionRangeRegex = regexp.MustCompile(`^(>=|<=|~|\^|>|<|=)\s*([0-9a-zA-Z\.\-]+)(?:,\s*(>=|<=|~|\^|>|<|=)\s*([0-9a-zA-Z\.\-]+))?$`) // Used to parse version strings from the GitHub CNA.
 	// Keep in sync with the intent of https://github.com/google/osv.dev/blob/26050deb42785bc5a4dc7d802eac8e7f95135509/osv/bug.py#L31
-	validVersion     = regexp.MustCompile(`(?i)(\d+|(?:rc|alpha|beta|preview)\d*)`)
-	validVersionText = regexp.MustCompile(`(?i)(?:rc|alpha|beta|preview)\d*`)
-	BackoffBaseDelay = 1 * time.Second
+	validVersion                   = regexp.MustCompile(`(?i)(\d+|(?:rc|alpha|beta|preview)\d*)`)
+	validVersionText               = regexp.MustCompile(`(?i)(?:rc|alpha|beta|preview)\d*`)
+	BackoffBaseDelay               = 1 * time.Second
+	canonicalLinkTransientErrorTTL = 5 * time.Minute
 )
 
 // findFuzzyCommit takes an already normalized version and the mapping of repo tags to
@@ -254,14 +257,36 @@ func ValidateAndCanonicalizeLink(link string, httpClient *http.Client) (canonica
 	return canonicalLink, nil
 }
 
+func isTransientCanonicalLinkError(err error) bool {
+	if IsRateLimit(err) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
 func FindCanonicalLink(link string, httpClient *http.Client, cache RepoTagsCache) (canonicalLink string, err error) {
 	if cache != nil {
 		if canonicalLink, ok := cache.GetCanonicalLink(link); ok {
 			return canonicalLink, nil
 		}
+		if errCache, ok := cache.(canonicalLinkErrorCache); ok {
+			if cachedErr := errCache.GetCanonicalLinkError(link); cachedErr != nil {
+				return link, cachedErr
+			}
+		}
 	}
 	canonicalLink, err = ValidateAndCanonicalizeLink(link, httpClient)
 	if err != nil {
+		if errCache, ok := cache.(canonicalLinkErrorCache); ok {
+			var ttl time.Duration
+			if isTransientCanonicalLinkError(err) {
+				ttl = canonicalLinkTransientErrorTTL
+			}
+			errCache.SetCanonicalLinkError(link, err, ttl)
+		}
+
 		return link, err
 	}
 	if cache != nil {

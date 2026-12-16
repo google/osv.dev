@@ -21,7 +21,8 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
-      "before 6am on wednesday"
+      "* 18-23 * * 2",
+      "* 0-9 * * 3"
     ]
   },
   "git-submodules": {
@@ -171,6 +172,18 @@
       "matchDatasources": [
         "docker"
       ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
       "matchManagers": [
         "dockerfile"
       ],
@@ -179,6 +192,15 @@
     {
       "matchFileNames": [
         "docker/**"
+      ],
+      "groupName": "docker"
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres"
       ],
       "groupName": "docker"
     },
@@ -297,6 +319,16 @@
       "packageNameTemplate": "ossf/osv-schema",
       "datasourceTemplate": "github-tags",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "go/internal/database/postgres/main_test.go"
+      ],
+      "matchStrings": [
+        "defaultPostgresImage\\s*=\\s*\"(?<depName>[^:\"]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }

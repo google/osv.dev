@@ -50,7 +50,11 @@ func (c ConversionOutcome) String() string {
 }
 
 // ShouldEmit returns true if the record should be emitted based on its outcome and the rejectFailed flag.
+// Records with an Error outcome are never emitted so transient conversion failures do not overwrite valid outputs.
 func (c ConversionOutcome) ShouldEmit(rejectFailed bool) bool {
+	if c == Error {
+		return false
+	}
 	if !rejectFailed {
 		return true
 	}
@@ -99,7 +103,11 @@ func (m *ConversionMetrics) AddNotef(format string, a ...any) {
 }
 
 // SetOutcome sets the outcome of the conversion only if it's not already set, or has become successful.
+// Once Outcome is Error, it is not overwritten.
 func (m *ConversionMetrics) SetOutcome(outcome ConversionOutcome) {
+	if m.Outcome == Error {
+		return
+	}
 	if m.Outcome == ConversionUnknown || outcome == Successful {
 		m.Outcome = outcome
 	}
@@ -136,6 +144,9 @@ const (
 )
 
 func DetermineOutcome(metrics *ConversionMetrics) {
+	if metrics.Outcome == Error {
+		return
+	}
 	// check if we have affected ranges/versions.
 	if len(metrics.Repos) == 0 {
 		// Fix unlikely, as no repos to resolve

@@ -21,40 +21,48 @@ spec:
       serviceAccountName: grafana-sa
       containers:
       - name: grafana
-        image: ghcr.io/credativ/plutono:v7.5.52@sha256:5e5c86066c5adc0e7fa06f33eeb3396ac6f98cf1f387253c681fb7783c610f5e
+        image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
           containerPort: 3000
         env:
-        - name: PL_SECURITY_ALLOW_EMBEDDING
+        - name: GF_SECURITY_ALLOW_EMBEDDING
           value: "true"
-        - name: PL_AUTH_ANONYMOUS_ENABLED
+        - name: GF_AUTH_ANONYMOUS_ENABLED
           value: "false"
-        - name: PL_AUTH_BASIC_ENABLED
+        - name: GF_AUTH_BASIC_ENABLED
           value: "false"
-        - name: PL_AUTH_DISABLE_LOGIN_FORM
+        - name: GF_AUTH_DISABLE_LOGIN_FORM
           value: "true"
-        - name: PL_AUTH_DISABLE_SIGNOUT_MENU
+        - name: GF_AUTH_DISABLE_SIGNOUT_MENU
           value: "true"
-        - name: PL_AUTH_PROXY_ENABLED
+        - name: GF_AUTH_PROXY_ENABLED
           value: "true"
-        - name: PL_AUTH_PROXY_HEADER_NAME
+        - name: GF_AUTH_PROXY_HEADER_NAME
           value: "X-Goog-Authenticated-User-Email"
-        - name: PL_AUTH_PROXY_HEADER_PROPERTY
+        - name: GF_AUTH_PROXY_HEADER_PROPERTY
           value: "username"
-        - name: PL_AUTH_PROXY_WHITELIST
+        - name: GF_AUTH_PROXY_WHITELIST
           value: "35.191.0.0/16, 130.211.0.0/22"
-        - name: PL_AUTH_PROXY_AUTO_SIGN_UP
+        - name: GF_AUTH_PROXY_AUTO_SIGN_UP
           value: "true"
-        - name: PL_USERS_AUTO_ASSIGN_ORG
+        - name: GF_USERS_AUTO_ASSIGN_ORG
           value: "true"
-        - name: PL_USERS_AUTO_ASSIGN_ORG_ROLE
+        - name: GF_USERS_AUTO_ASSIGN_ORG_ROLE
           value: "Viewer"
-        - name: PL_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
-          value: "/etc/plutono/dashboards/home.json"
-        - name: PL_SERVER_ROOT_URL
+        - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
+          value: "/etc/grafana/dashboards/home.json"
+        - name: GF_SERVER_ROOT_URL
           value: "https://monitoring.test.osv.dev"
+        - name: GF_UNIFIED_ALERTING_ENABLED
+          value: "false"
+        - name: GF_ANALYTICS_REPORTING_ENABLED
+          value: "false"
+        - name: GF_ANALYTICS_CHECK_FOR_UPDATES
+          value: "false"
+        - name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES
+          value: "false"
         resources:
           requests:
             cpu: 250m
@@ -80,16 +88,16 @@ spec:
           failureThreshold: 2
         volumeMounts:
         - name: datasources
-          mountPath: /etc/plutono/provisioning/datasources
+          mountPath: /etc/grafana/provisioning/datasources
           readOnly: true
         - name: dashboards-prov
-          mountPath: /etc/plutono/provisioning/dashboards
+          mountPath: /etc/grafana/provisioning/dashboards
           readOnly: true
         - name: dashboards
-          mountPath: /etc/plutono/dashboards
+          mountPath: /etc/grafana/dashboards
           readOnly: true
         - name: storage
-          mountPath: /var/lib/plutono
+          mountPath: /var/lib/grafana
       - name: gmp-frontend
         image: gke.gcr.io/prometheus-engine/frontend:v0.18.2-gke.1@sha256:35ab356d969255dd7694ae371bf0991b97907451b4c7e1574b58a096d3be5977
         args:

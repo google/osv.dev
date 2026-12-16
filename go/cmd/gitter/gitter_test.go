@@ -178,8 +178,7 @@ func TestPrepareURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/test", nil)
-			result, err := prepareURL(req, tt.url)
+			result, err := prepareURL(tt.url)
 			if tt.expectErr {
 				if err == nil {
 					t.Errorf("prepareURL() expected error, got nil")

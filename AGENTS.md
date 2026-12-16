@@ -204,6 +204,7 @@ To save time during development, you can run specific tests instead of the entir
 
 ### Go Test Conventions
 - **Datastore emulator**: Packages that need the Datastore emulator must start it once per package from `TestMain` using `testutils.RunWithDatastoreEmulator(m)` (from [`go/testutils/`](go/testutils/)), rather than per test. See `go/internal/database/datastore/main_test.go` for an example.
+- **PostgreSQL**: [`go/internal/database/postgres/`](go/internal/database/postgres/) database tests run against a real PostgreSQL 18 instance started lazily on the first DB test and cleaned up in `TestMain` (see `go/internal/database/postgres/main_test.go`), with an isolated cloned database per test. By default this automatically spins up an ephemeral `postgres:18` Docker container (requiring Docker); set `TEST_POSTGRES_URL` to connect to an existing PostgreSQL instance instead. Pure unit tests and `go test -list` in that package do not require Docker. Other packages should test against `go/internal/models/` mock interfaces rather than starting Postgres.
 - **HTTP recording**: Tests that hit external HTTP services use [go-vcr](https://github.com/dnaeon/go-vcr) via `testutils.SetupVCR(t)`; cassettes are stored in the package's `testdata/` directory named after the test. Cassettes are only recorded when missing, so to re-record, delete the cassette and re-run the test (with network access).
 - **Slow tests**: Some expensive tests are opt-in, e.g. `RUN_COARSE_LARGE_TEST=1` for the large coarse-version test in `go/osv/ecosystem/`.
 
@@ -249,7 +250,7 @@ Many tests use expected outputs saved directly in the source tree:
 - Notable API environment variables: `OSV_NORMALIZE_MATCH_NAMES` (case-insensitive package name matching for ecosystems such as NuGet and crates.io), `POSTGRES_SHADOW_RATE` (fraction of requests shadow-read from PostgreSQL), and `POSTGRES_HOST/PORT/USER/PASSWORD/DB/SSLMODE`.
 
 ### Local Monitoring Development
-- To preview and edit dashboards locally (Plutono, a Grafana fork, against live GMP data), run `make run-grafana-local`. See the [monitoring README](deployment/clouddeploy/gke-workers/base/monitoring/README.md) for how metrics and dashboards are wired together.
+- To preview and edit dashboards locally (Grafana 13 against live GMP data), run `make run-grafana-local`. See the [monitoring README](deployment/clouddeploy/gke-workers/base/monitoring/README.md) for how metrics and dashboards are wired together.
 
 ---
 
@@ -436,7 +437,7 @@ See [`deployment/README.md`](deployment/README.md) for full details.
 - **Staging**: Pushes to `master` trigger [`deployment/build-and-stage.yaml`](deployment/build-and-stage.yaml), which builds images, applies Terraform to `oss-vdb-test`, and creates Cloud Deploy releases to staging.
 - **Production**: Releases are promoted via [`deployment/deploy-prod.yaml`](deployment/deploy-prod.yaml) (triggered by release tags, see `deployment/deploy.sh`), which also promotes to the private instance.
 - **Adding a new service or job**: Typically requires a new target in `go/Dockerfile`, build/tag steps and a staging release in `build-and-stage.yaml`, a promotion entry in `deploy-prod.yaml` if it is a new pipeline, and manifests under `deployment/clouddeploy/` (for GKE, `gke-workers/base/` plus environment overlays). In `deploy-prod.yaml`, the `tag-release-images` step automatically attaches the release tag (`$TAG_NAME`) to every image in the existing Cloud Deploy pipelines; if you add a **new pipeline** or a **non-Cloud-Deploy image** (e.g. a shared base image or standalone Cloud Run Job), add it to `pipelines` or `images` in `tag-release-images` so Artifact Registry cleanup policies preserve released versions. Remember to update this file's *Executables* list too.
-- **Monitoring**: Metrics are defined in `go/internal/metrics/` and scraped by Google Managed Prometheus (`PodMonitoring` in `deployment/clouddeploy/gke-workers/base/extra/worker_pod_monitoring.yaml` applies to `oss-vdb-test` and `oss-vdb`); Plutono (a Grafana 7.5 fork) UI manifests and dashboards live in `deployment/clouddeploy/gke-workers/base/monitoring/`, overlaid per environment in `deployment/clouddeploy/gke-workers/environments/oss-vdb-test/monitoring/` and `deployment/clouddeploy/gke-workers/environments/oss-vdb/monitoring/`. See the [monitoring README](deployment/clouddeploy/gke-workers/base/monitoring/README.md).
+- **Monitoring**: Metrics are defined in `go/internal/metrics/` and scraped by Google Managed Prometheus (`PodMonitoring` in `deployment/clouddeploy/gke-workers/base/extra/worker_pod_monitoring.yaml` applies to `oss-vdb-test` and `oss-vdb`); Grafana UI manifests and dashboards live in `deployment/clouddeploy/gke-workers/base/monitoring/`, overlaid per environment in `deployment/clouddeploy/gke-workers/environments/oss-vdb-test/monitoring/` and `deployment/clouddeploy/gke-workers/environments/oss-vdb/monitoring/`. See the [monitoring README](deployment/clouddeploy/gke-workers/base/monitoring/README.md).
 
 ---
 

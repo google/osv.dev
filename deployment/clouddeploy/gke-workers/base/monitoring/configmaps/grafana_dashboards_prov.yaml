@@ -17,4 +17,4 @@ data:
         updateIntervalSeconds: 10
         editable: false
         options:
-          path: /etc/plutono/dashboards
+          path: /etc/grafana/dashboards

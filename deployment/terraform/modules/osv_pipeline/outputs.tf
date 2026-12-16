@@ -73,6 +73,11 @@ output "migrator_service_account_email" {
   description = "The email of the database migrations (osv-db-migrate) service account"
 }
 
+output "sourcerepo_sync_service_account_email" {
+  value       = google_service_account.sourcerepo_sync_sa.email
+  description = "The email of the SourceRepository sync (osv-sourcerepo-sync) service account"
+}
+
 output "postgres_instance_name" {
   value       = google_sql_database_instance.postgres.name
   description = "The name of the primary Cloud SQL PostgreSQL instance"
@@ -81,6 +86,7 @@ output "postgres_instance_name" {
     google_sql_user.worker,
     google_sql_user.deployment,
     google_sql_user.migrator,
+    google_sql_user.sourcerepo_sync,
   ]
 }
 

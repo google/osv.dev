@@ -3,7 +3,10 @@
     "list": [
       {
         "builtIn": 1,
-        "datasource": "-- Plutono --",
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
         "enable": true,
         "hide": true,
         "iconColor": "rgba(0, 211, 255, 1)",
@@ -14,7 +17,6 @@
   },
   "description": "Public API Cloud Run availability, per-endpoint QPS and latency percentiles, container autoscaling/resource utilization, website load balancer health, and Cloud Logging analytics.",
   "editable": false,
-  "gnetId": null,
   "graphTooltip": 1,
   "id": null,
   "links": [
@@ -55,7 +57,10 @@
       "type": "row"
     },
     {
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "7-day rolling Cloud Run availability for osv-grpc-v1 (SLO: 99.9%).",
       "fieldConfig": {
         "defaults": {
@@ -106,19 +111,26 @@
         },
         "textMode": "auto"
       },
-      "pluginVersion": "7.5.52",
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "(1 - ((sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", response_code_class=\"5xx\", monitored_resource=\"cloud_run_revision\"}[7d])) or vector(0)) / sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\"}[7d])))) * 100",
           "refId": "A",
-          "instant": true
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
       "title": "Public API Availability (7d)",
       "type": "stat"
     },
     {
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "Total incoming requests per second handled by the ESPv2 API frontend.",
       "fieldConfig": {
         "defaults": {
@@ -161,18 +173,25 @@
         },
         "textMode": "auto"
       },
-      "pluginVersion": "7.5.52",
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\"}[5m])) or vector(0)",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
       "title": "Live API QPS (osv-grpc-v1)",
       "type": "stat"
     },
     {
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "5xx server errors per second on osv-grpc-v1.",
       "fieldConfig": {
         "defaults": {
@@ -223,18 +242,25 @@
         },
         "textMode": "auto"
       },
-      "pluginVersion": "7.5.52",
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", response_code_class=\"5xx\", monitored_resource=\"cloud_run_revision\"}[5m])) or vector(0)",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
       "title": "API 5xx Error Rate",
       "type": "stat"
     },
     {
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "Currently active Cloud Run container instances across selected API services.",
       "fieldConfig": {
         "defaults": {
@@ -276,18 +302,25 @@
         },
         "textMode": "auto"
       },
-      "pluginVersion": "7.5.52",
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "sum(run_googleapis_com:container_instance_count{service_name=~\"$service_name\", state=\"active\", monitored_resource=\"cloud_run_revision\"}) or vector(0)",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
       "title": "Active API Containers",
       "type": "stat"
     },
     {
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "External HTTPS request rate routed via the osv.dev / test.osv.dev load balancer.",
       "fieldConfig": {
         "defaults": {
@@ -330,18 +363,25 @@
         },
         "textMode": "auto"
       },
-      "pluginVersion": "7.5.52",
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\"}[5m])) or vector(0)",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
       "title": "Website LB Traffic (website.*)",
       "type": "stat"
     },
     {
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "7-day rolling HTTP Load Balancer availability for website.* (SLO: 99.9%).",
       "fieldConfig": {
         "defaults": {
@@ -392,12 +432,16 @@
         },
         "textMode": "auto"
       },
-      "pluginVersion": "7.5.52",
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "(1 - ((sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\", response_code_class=~\"500|5xx\"}[7d])) or vector(0)) / sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\"}[7d])))) * 100",
           "refId": "A",
-          "instant": true
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
       "title": "Website LB Availability (7d)",
@@ -417,199 +461,216 @@
       "type": "row"
     },
     {
-      "aliasColors": {},
-      "bars": false,
-      "dashLength": 10,
-      "dashes": false,
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "Requests per second segmented by RPC method (GetVulnById, QueryAffected, QueryAffectedBatch, DetermineVersion, etc.).",
-      "fill": 1,
-      "fillGradient": 0,
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps",
+          "min": 0
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 0,
         "y": 6
       },
-      "hiddenSeries": false,
       "id": 10,
-      "legend": {
-        "alignAsTable": true,
-        "avg": false,
-        "current": true,
-        "hideEmpty": true,
-        "hideZero": true,
-        "max": true,
-        "min": false,
-        "rightSide": false,
-        "show": true,
-        "sort": "current",
-        "sortDesc": true,
-        "total": false,
-        "values": true
-      },
-      "lines": true,
-      "linewidth": 2,
-      "nullPointMode": "null",
       "options": {
-        "alertThreshold": true
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "percentage": false,
-      "pluginVersion": "7.5.52",
-      "pointradius": 2,
-      "points": false,
-      "renderer": "flot",
-      "seriesOverrides": [],
-      "spaceLength": 10,
-      "stack": false,
-      "steppedLine": false,
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "sum by (method) (rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"api\"}[5m])) or sum by (method) (rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"produced_api\"}[5m]))",
           "legendFormat": "{{method}}",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
-      "thresholds": [],
-      "timeFrom": null,
-      "timeRegions": [],
-      "timeShift": null,
       "title": "API QPS by Endpoint Method (ESPv2 ServiceRuntime)",
-      "tooltip": {
-        "shared": true,
-        "sort": 2,
-        "value_type": "individual"
-      },
-      "type": "graph",
-      "xaxis": {
-        "buckets": null,
-        "mode": "time",
-        "name": null,
-        "show": true,
-        "values": []
-      },
-      "yaxes": [
-        {
-          "format": "reqps",
-          "label": "Req / s",
-          "logBase": 1,
-          "max": null,
-          "min": 0,
-          "show": true
-        },
-        {
-          "format": "short",
-          "label": null,
-          "logBase": 1,
-          "max": null,
-          "min": null,
-          "show": false
-        }
-      ],
-      "yaxis": {
-        "align": false,
-        "alignLevel": null
-      }
+      "type": "timeseries"
     },
     {
-      "aliasColors": {},
-      "bars": false,
-      "dashLength": 10,
-      "dashes": false,
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "Request volume and status class (2xx/4xx/5xx) across osv-grpc-v1, osv-grpc-backend, and osv-grpc-backend-batch.",
-      "fill": 1,
-      "fillGradient": 0,
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*5xx.*/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#F2495C",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 12,
         "y": 6
       },
-      "hiddenSeries": false,
       "id": 11,
-      "legend": {
-        "alignAsTable": true,
-        "avg": false,
-        "current": true,
-        "hideEmpty": true,
-        "hideZero": true,
-        "max": true,
-        "min": false,
-        "rightSide": false,
-        "show": true,
-        "sort": "current",
-        "sortDesc": true,
-        "total": false,
-        "values": true
-      },
-      "lines": true,
-      "linewidth": 2,
-      "nullPointMode": "null",
       "options": {
-        "alertThreshold": true
-      },
-      "percentage": false,
-      "pluginVersion": "7.5.52",
-      "pointradius": 2,
-      "points": false,
-      "renderer": "flot",
-      "seriesOverrides": [
-        {
-          "alias": "/.*5xx.*/",
-          "color": "#F2495C"
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
         }
-      ],
-      "spaceLength": 10,
-      "stack": false,
-      "steppedLine": false,
+      },
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "sum by (service_name, response_code_class) (rate(run_googleapis_com:request_count{service_name=~\"$service_name\", monitored_resource=\"cloud_run_revision\"}[5m]))",
           "legendFormat": "{{service_name}} ({{response_code_class}})",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
-      "thresholds": [],
-      "timeFrom": null,
-      "timeRegions": [],
-      "timeShift": null,
       "title": "Cloud Run Request Rate by Service & Response Class",
-      "tooltip": {
-        "shared": true,
-        "sort": 2,
-        "value_type": "individual"
-      },
-      "type": "graph",
-      "xaxis": {
-        "buckets": null,
-        "mode": "time",
-        "name": null,
-        "show": true,
-        "values": []
-      },
-      "yaxes": [
-        {
-          "format": "reqps",
-          "label": "Req / s",
-          "logBase": 1,
-          "max": null,
-          "min": 0,
-          "show": true
-        },
-        {
-          "format": "short",
-          "label": null,
-          "logBase": 1,
-          "max": null,
-          "min": null,
-          "show": false
-        }
-      ],
-      "yaxis": {
-        "align": false,
-        "alignLevel": null
-      }
+      "type": "timeseries"
     },
     {
       "collapsed": false,
@@ -625,246 +686,424 @@
       "type": "row"
     },
     {
-      "aliasColors": {
-        "GetVulnById P50": "#73BF69",
-        "GetVulnById P95": "#FF9830",
-        "GetVulnById P99": "#F2495C",
-        "DetermineVersion P95": "#5794F2"
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
       },
-      "bars": false,
-      "dashLength": 10,
-      "dashes": false,
-      "datasource": "$gmp_datasource",
       "description": "Latency percentiles for single-record lookups (GetVulnById) and DetermineVersion.",
-      "fill": 1,
-      "fillGradient": 0,
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Latency",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GetVulnById P50"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#73BF69",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GetVulnById P95"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#FF9830",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GetVulnById P99"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#F2495C",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DetermineVersion P95"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#5794F2",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 0,
         "y": 16
       },
-      "hiddenSeries": false,
       "id": 20,
-      "legend": {
-        "alignAsTable": true,
-        "avg": false,
-        "current": true,
-        "hideEmpty": true,
-        "hideZero": true,
-        "max": true,
-        "min": false,
-        "rightSide": false,
-        "show": true,
-        "sort": "current",
-        "sortDesc": true,
-        "total": false,
-        "values": true
-      },
-      "lines": true,
-      "linewidth": 2,
-      "nullPointMode": "null",
       "options": {
-        "alertThreshold": true
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "percentage": false,
-      "pluginVersion": "7.5.52",
-      "pointradius": 2,
-      "points": false,
-      "renderer": "flot",
-      "seriesOverrides": [],
-      "spaceLength": 10,
-      "stack": false,
-      "steppedLine": false,
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])GetVulnById$\"}[5m]))) or histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])GetVulnById$\"}[5m])))",
           "legendFormat": "GetVulnById P50",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])GetVulnById$\"}[5m]))) or histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])GetVulnById$\"}[5m])))",
           "legendFormat": "GetVulnById P95",
-          "refId": "B"
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.99, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])GetVulnById$\"}[5m]))) or histogram_quantile(0.99, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])GetVulnById$\"}[5m])))",
           "legendFormat": "GetVulnById P99",
-          "refId": "C"
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])DetermineVersion$\"}[5m]))) or histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])DetermineVersion$\"}[5m])))",
           "legendFormat": "DetermineVersion P95",
-          "refId": "D"
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
-      "thresholds": [],
-      "timeFrom": null,
-      "timeRegions": [],
-      "timeShift": null,
       "title": "GET /v1/vulns/{id} & POST /v1experimental/determineversion Latency",
-      "tooltip": {
-        "shared": true,
-        "sort": 2,
-        "value_type": "individual"
-      },
-      "type": "graph",
-      "xaxis": {
-        "buckets": null,
-        "mode": "time",
-        "name": null,
-        "show": true,
-        "values": []
-      },
-      "yaxes": [
-        {
-          "format": "s",
-          "label": "Latency",
-          "logBase": 1,
-          "max": null,
-          "min": 0,
-          "show": true
-        },
-        {
-          "format": "short",
-          "label": null,
-          "logBase": 1,
-          "max": null,
-          "min": null,
-          "show": false
-        }
-      ],
-      "yaxis": {
-        "align": false,
-        "alignLevel": null
-      }
+      "type": "timeseries"
     },
     {
-      "aliasColors": {
-        "QueryAffected P50": "#73BF69",
-        "QueryAffected P95": "#FADE2A",
-        "QueryAffected P99": "#FF9830",
-        "QueryAffectedBatch P50": "#5794F2",
-        "QueryAffectedBatch P95": "#B877D9",
-        "QueryAffectedBatch P99": "#F2495C"
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
       },
-      "bars": false,
-      "dashLength": 10,
-      "dashes": false,
-      "datasource": "$gmp_datasource",
       "description": "Latency percentiles for QueryAffected and QueryAffectedBatch.",
-      "fill": 1,
-      "fillGradient": 0,
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Latency",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "QueryAffected P50"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#73BF69",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "QueryAffected P95"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#FADE2A",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "QueryAffected P99"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#FF9830",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "QueryAffectedBatch P50"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#5794F2",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "QueryAffectedBatch P95"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#B877D9",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "QueryAffectedBatch P99"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#F2495C",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 12,
         "y": 16
       },
-      "hiddenSeries": false,
       "id": 21,
-      "legend": {
-        "alignAsTable": true,
-        "avg": false,
-        "current": true,
-        "hideEmpty": true,
-        "hideZero": true,
-        "max": true,
-        "min": false,
-        "rightSide": false,
-        "show": true,
-        "sort": "current",
-        "sortDesc": true,
-        "total": false,
-        "values": true
-      },
-      "lines": true,
-      "linewidth": 2,
-      "nullPointMode": "null",
       "options": {
-        "alertThreshold": true
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "percentage": false,
-      "pluginVersion": "7.5.52",
-      "pointradius": 2,
-      "points": false,
-      "renderer": "flot",
-      "seriesOverrides": [],
-      "spaceLength": 10,
-      "stack": false,
-      "steppedLine": false,
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryAffected$\"}[5m]))) or histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryAffected$\"}[5m])))",
           "legendFormat": "QueryAffected P50",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryAffected$\"}[5m]))) or histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryAffected$\"}[5m])))",
           "legendFormat": "QueryAffected P95",
-          "refId": "B"
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.99, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryAffected$\"}[5m]))) or histogram_quantile(0.99, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryAffected$\"}[5m])))",
           "legendFormat": "QueryAffected P99",
-          "refId": "C"
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryAffectedBatch$\"}[5m]))) or histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryAffectedBatch$\"}[5m]))) or (histogram_quantile(0.50, sum by(le) (rate(run_googleapis_com:request_latencies_bucket{service_name=\"osv-grpc-backend-batch\", monitored_resource=\"cloud_run_revision\"}[5m]))) / 1000)",
           "legendFormat": "QueryAffectedBatch P50",
-          "refId": "D"
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryAffectedBatch$\"}[5m]))) or histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryAffectedBatch$\"}[5m]))) or (histogram_quantile(0.95, sum by(le) (rate(run_googleapis_com:request_latencies_bucket{service_name=\"osv-grpc-backend-batch\", monitored_resource=\"cloud_run_revision\"}[5m]))) / 1000)",
           "legendFormat": "QueryAffectedBatch P95",
-          "refId": "E"
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.99, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryAffectedBatch$\"}[5m]))) or histogram_quantile(0.99, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryAffectedBatch$\"}[5m]))) or (histogram_quantile(0.99, sum by(le) (rate(run_googleapis_com:request_latencies_bucket{service_name=\"osv-grpc-backend-batch\", monitored_resource=\"cloud_run_revision\"}[5m]))) / 1000)",
           "legendFormat": "QueryAffectedBatch P99",
-          "refId": "F"
+          "refId": "F",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
-      "thresholds": [],
-      "timeFrom": null,
-      "timeRegions": [],
-      "timeShift": null,
       "title": "POST /v1/query & POST /v1/querybatch Latency (P50 / P95 / P99)",
-      "tooltip": {
-        "shared": true,
-        "sort": 2,
-        "value_type": "individual"
-      },
-      "type": "graph",
-      "xaxis": {
-        "buckets": null,
-        "mode": "time",
-        "name": null,
-        "show": true,
-        "values": []
-      },
-      "yaxes": [
-        {
-          "format": "s",
-          "label": "Latency",
-          "logBase": 1,
-          "max": null,
-          "min": 0,
-          "show": true
-        },
-        {
-          "format": "short",
-          "label": null,
-          "logBase": 1,
-          "max": null,
-          "min": null,
-          "show": false
-        }
-      ],
-      "yaxis": {
-        "align": false,
-        "alignLevel": null
-      }
+      "type": "timeseries"
     },
     {
       "collapsed": false,
@@ -880,207 +1119,213 @@
       "type": "row"
     },
     {
-      "aliasColors": {},
-      "bars": false,
-      "dashLength": 10,
-      "dashes": false,
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "Active and idle Cloud Run instances scaling in response to API traffic.",
-      "fill": 1,
-      "fillGradient": 0,
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Instances",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 26
       },
-      "hiddenSeries": false,
       "id": 30,
-      "legend": {
-        "alignAsTable": true,
-        "avg": false,
-        "current": true,
-        "hideEmpty": true,
-        "hideZero": true,
-        "max": true,
-        "min": false,
-        "rightSide": false,
-        "show": true,
-        "sort": "current",
-        "sortDesc": true,
-        "total": false,
-        "values": true
-      },
-      "lines": true,
-      "linewidth": 2,
-      "nullPointMode": "null",
       "options": {
-        "alertThreshold": true
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "percentage": false,
-      "pluginVersion": "7.5.52",
-      "pointradius": 2,
-      "points": false,
-      "renderer": "flot",
-      "seriesOverrides": [],
-      "spaceLength": 10,
-      "stack": false,
-      "steppedLine": false,
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "sum by (service_name, state) (run_googleapis_com:container_instance_count{service_name=~\"$service_name\", monitored_resource=\"cloud_run_revision\"})",
           "legendFormat": "{{service_name}} ({{state}})",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
-      "thresholds": [],
-      "timeFrom": null,
-      "timeRegions": [],
-      "timeShift": null,
       "title": "Cloud Run Container Instance Count by Service & State",
-      "tooltip": {
-        "shared": true,
-        "sort": 2,
-        "value_type": "individual"
-      },
-      "type": "graph",
-      "xaxis": {
-        "buckets": null,
-        "mode": "time",
-        "name": null,
-        "show": true,
-        "values": []
-      },
-      "yaxes": [
-        {
-          "format": "short",
-          "label": "Instances",
-          "logBase": 1,
-          "max": null,
-          "min": 0,
-          "show": true
-        },
-        {
-          "format": "short",
-          "label": null,
-          "logBase": 1,
-          "max": null,
-          "min": null,
-          "show": false
-        }
-      ],
-      "yaxis": {
-        "align": false,
-        "alignLevel": null
-      }
+      "type": "timeseries"
     },
     {
-      "aliasColors": {},
-      "bars": false,
-      "dashLength": 10,
-      "dashes": false,
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "95th percentile CPU and memory allocation utilization across Cloud Run API services.",
-      "fill": 1,
-      "fillGradient": 0,
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Utilization %",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 85
+              }
+            ]
+          },
+          "unit": "percent",
+          "min": 0
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 26
       },
-      "hiddenSeries": false,
       "id": 31,
-      "legend": {
-        "alignAsTable": true,
-        "avg": false,
-        "current": true,
-        "hideEmpty": true,
-        "hideZero": true,
-        "max": true,
-        "min": false,
-        "rightSide": false,
-        "show": true,
-        "sort": "current",
-        "sortDesc": true,
-        "total": false,
-        "values": true
-      },
-      "lines": true,
-      "linewidth": 2,
-      "nullPointMode": "null",
       "options": {
-        "alertThreshold": true
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "percentage": false,
-      "pluginVersion": "7.5.52",
-      "pointradius": 2,
-      "points": false,
-      "renderer": "flot",
-      "seriesOverrides": [],
-      "spaceLength": 10,
-      "stack": false,
-      "steppedLine": false,
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "histogram_quantile(0.95, sum by (le, service_name) (rate(run_googleapis_com:container_cpu_utilizations_bucket{service_name=~\"$service_name\", monitored_resource=\"cloud_run_revision\"}[5m]))) * 100",
           "legendFormat": "CPU P95: {{service_name}}",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         },
         {
           "expr": "histogram_quantile(0.95, sum by (le, service_name) (rate(run_googleapis_com:container_memory_utilizations_bucket{service_name=~\"$service_name\", monitored_resource=\"cloud_run_revision\"}[5m]))) * 100",
           "legendFormat": "Mem P95: {{service_name}}",
-          "refId": "B"
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
-      "thresholds": [
-        {
-          "colorMode": "critical",
-          "fill": false,
-          "line": true,
-          "op": "gt",
-          "value": 85
-        }
-      ],
-      "timeFrom": null,
-      "timeRegions": [],
-      "timeShift": null,
       "title": "Cloud Run Container P95 CPU & Memory Utilization",
-      "tooltip": {
-        "shared": true,
-        "sort": 2,
-        "value_type": "individual"
-      },
-      "type": "graph",
-      "xaxis": {
-        "buckets": null,
-        "mode": "time",
-        "name": null,
-        "show": true,
-        "values": []
-      },
-      "yaxes": [
-        {
-          "format": "percent",
-          "label": "Utilization %",
-          "logBase": 1,
-          "max": null,
-          "min": 0,
-          "show": true
-        },
-        {
-          "format": "short",
-          "label": null,
-          "logBase": 1,
-          "max": null,
-          "min": null,
-          "show": false
-        }
-      ],
-      "yaxis": {
-        "align": false,
-        "alignLevel": null
-      }
+      "type": "timeseries"
     },
     {
       "collapsed": false,
@@ -1096,7 +1341,10 @@
       "type": "row"
     },
     {
-      "datasource": "$gmp_datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
       "description": "Average request rate over the selected dashboard time range, ranked across API RPC methods.",
       "fieldConfig": {
         "defaults": {
@@ -1138,13 +1386,17 @@
         },
         "showUnfilled": true
       },
-      "pluginVersion": "7.5.52",
+      "pluginVersion": "13.4.0",
       "targets": [
         {
           "expr": "sort_desc(sum by (method) (rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"api\"}[$__range])) or sort_desc(sum by (method) (rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"produced_api\"}[$__range]))))",
           "instant": true,
           "legendFormat": "{{method}}",
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
         }
       ],
       "title": "Total Request Share by Endpoint Method (Selected Range Rate)",
@@ -1160,18 +1412,17 @@
       },
       "id": 41,
       "options": {
-        "content": "### Cloud Logging API Analytics & Request Triage\nInline Cloud Logging panels require Grafana >= 8.5 (`googlecloud-logging-datasource`); use the pre-filtered Cloud Logs Explorer links below to inspect ecosystem breakdowns, Top Queried Vuln IDs, batch query counts, and timeouts/errors:\n\n- **QueryAffected Requests (Ecosystem / PURL / Commit Breakdown)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22QueryAffected%22?project=oss-vdb) \u00b7 [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22QueryAffected%22?project=oss-vdb-test)\n- **QueryAffectedBatch Requests (Batch Sizes & Ecosystems)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend-batch%22%0AjsonPayload.message%3D%22QueryAffectedBatch%22?project=oss-vdb) \u00b7 [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend-batch%22%0AjsonPayload.message%3D%22QueryAffectedBatch%22?project=oss-vdb-test)\n- **DetermineVersion Calls & Hash Counts**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22DetermineVersion%20called%22?project=oss-vdb) \u00b7 [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22DetermineVersion%20called%22?project=oss-vdb-test)\n- **API 5xx Errors, Timeouts & Hydration Failures (`severity >= ERROR`)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D~%22%5Eosv-grpc%22%0Aseverity%3E%3DERROR?project=oss-vdb) \u00b7 [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D~%22%5Eosv-grpc%22%0Aseverity%3E%3DERROR?project=oss-vdb-test)\n- **ESPv2 Access Logs (`GetVulnById` Top Vulns via Log Analytics / SQL)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/analytics?project=oss-vdb) \u00b7 [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/analytics?project=oss-vdb-test)",
+        "content": "### Cloud Logging API Analytics & Request Triage\nInline Cloud Logging panels require Grafana >= 8.5 (`googlecloud-logging-datasource`); use the pre-filtered Cloud Logs Explorer links below to inspect ecosystem breakdowns, Top Queried Vuln IDs, batch query counts, and timeouts/errors:\n\n- **QueryAffected Requests (Ecosystem / PURL / Commit Breakdown)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22QueryAffected%22?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22QueryAffected%22?project=oss-vdb-test)\n- **QueryAffectedBatch Requests (Batch Sizes & Ecosystems)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend-batch%22%0AjsonPayload.message%3D%22QueryAffectedBatch%22?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend-batch%22%0AjsonPayload.message%3D%22QueryAffectedBatch%22?project=oss-vdb-test)\n- **DetermineVersion Calls & Hash Counts**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22DetermineVersion%20called%22?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-backend%22%0AjsonPayload.message%3D%22DetermineVersion%20called%22?project=oss-vdb-test)\n- **API 5xx Errors, Timeouts & Hydration Failures (`severity >= ERROR`)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D~%22%5Eosv-grpc%22%0Aseverity%3E%3DERROR?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D~%22%5Eosv-grpc%22%0Aseverity%3E%3DERROR?project=oss-vdb-test)\n- **ESPv2 Access Logs (`GetVulnById` Top Vulns via Log Analytics / SQL)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/analytics?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/analytics?project=oss-vdb-test)",
         "mode": "markdown"
       },
-      "pluginVersion": "7.5.52",
+      "pluginVersion": "13.4.0",
       "title": "Cloud Logging API Analytics (Top Ecosystems, Vuln IDs & Errors)",
       "type": "text",
       "description": "Direct GCP Cloud Logs Explorer and Log Analytics links for ecosystem breakdown, top queried Vuln IDs, and error triage."
     }
   ],
   "refresh": "30s",
-  "schemaVersion": 27,
-  "style": "dark",
+  "schemaVersion": 42,
   "tags": [
     "osv",
     "api",
@@ -1183,8 +1434,8 @@
       {
         "current": {
           "selected": false,
-          "text": "default",
-          "value": "default"
+          "text": "GMP (Prometheus)",
+          "value": "gmp"
         },
         "hide": 0,
         "includeAll": false,

@@ -19,32 +19,28 @@
   "editable": false,
   "graphTooltip": 0,
   "id": null,
-  "links": [],
-  "panels": [
+  "links": [
     {
-      "datasource": null,
-      "gridPos": {
-        "h": 9,
-        "w": 16,
-        "x": 0,
-        "y": 0
-      },
-      "id": 1,
-      "options": {
-        "content": "## Welcome to OSV.dev Observability\n\nChoose the dashboard below that best matches what you are investigating:\n\n| Dashboard | Best For / Questions Answered | Key Signals |\n| :--- | :--- | :--- |\n| **[1. Executive Overview & SLAs](/d/osv-exec-overview)** | **Overall health & SLO status** — *Are the Website & API meeting 99.9% availability (7d) and per-endpoint P50/P90/P95 latency SLOs? Are advisories ingested within our 2-hour pipeline target?* | Website & API 99.9% availability (7d) & P50/P90/P95 latency SLOs (`GET /v1/vulns/{id}`, `POST /v1/query`, `POST /v1/querybatch`), worker success rate, importer-to-available pipeline latency |\n| **[2. Ingestion & Worker Pipeline Operations](/d/osv-pipeline-ingestion-ops)** | **On-call pipeline triage** — *Is Pub/Sub backed up? Are worker pools scaling and draining fast enough? Which tasks recently failed?* | Queue depth (`default` / `reimport` / `cves`), intake vs. drain rate, error log triage links, reconciler & deleter safety limits |\n| **[3. Vulnerability Data Quality & Ecosystem Health](/d/osv-data-quality-drift)** | **Dataset integrity & feed freshness** — *Are Datastore and GCS out of sync? Which upstream feeds are stale or triggering linter errors?* | `recordchecker` drift, `osv-linter` findings by source/rule, feed staleness, `all.zip` export sizes, Gitter commit scan & error rate |\n| **[4. CVE & Feed Conversions](/d/osv-cve-feed-conversions)** | **`vulnfeeds/` & CNA conversion quality** — *Why are CVEs failing to convert? How are CVEListV5, NVD, Debian, and Alpine converters running?* | Conversion funnel & outcomes, range extraction sources, Assigner CNA scorecards, `vulnfeeds/` CronJob status |\n| **[5. API Serving & Analytics](/d/osv-api-serving)** | **Public API & Cloud Run deep-dive** — *Which API endpoints have elevated latency or 5xx errors? How are Cloud Run instances scaling?* | Per-endpoint QPS & latencies (`GetVulnById`, `QueryAffected`, `QueryAffectedBatch`, `DetermineVersion`), Cloud Run CPU/mem, log analytics |\n| **[6. Gitter & Recoverer Deep-Dive](/d/osv-gitter-recoverer)** | **Git clone cache & failure recovery** — *Is Gitter's 6TiB SSD filling up? Why are Git fetches or commit scans failing? Is Recoverer repairing GCS drift?* | Gitter SSD usage & cached repos, operation latency/errors, commit range sizes, Recoverer repair outcomes & restarts |\n| **[7. CronJobs & Storage Capacity](/d/osv-cronjobs-storage)** | **Batch jobs & GCP storage capacity** — *Are any of the 20+ CronJobs overdue or failing? How full are GCS buckets and Cloud Logging volume?* | All CronJobs freshness matrix & duration, GCS bucket sizes/egress/ops, Cloud Logging volume, Cloud SQL Postgres |\n\n---\n\n*Tip: Click the **Grafana** icon, **Home**, or **Observability Directory** in the top navigation from any dashboard to return to this directory.*",
-        "mode": "markdown"
-      },
-      "pluginVersion": "13.4.0",
-      "title": "Where Should I Start?",
-      "type": "text"
-    },
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "osv"
+      ],
+      "targetBlank": false,
+      "title": "OSV Dashboards",
+      "type": "dashboards"
+    }
+  ],
+  "panels": [
     {
       "datasource": null,
       "description": "Automatically lists every provisioned dashboard tagged with 'osv'. New dashboards appear here automatically.",
       "gridPos": {
-        "h": 9,
+        "h": 16,
         "w": 8,
-        "x": 16,
+        "x": 0,
         "y": 0
       },
       "id": 2,
@@ -66,12 +62,626 @@
       "type": "dashlist"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 99.5
+              },
+              {
+                "color": "green",
+                "value": 99.9
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 2,
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Open 1. Executive Overview & SLAs",
+              "url": "/d/osv-exec-overview"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      "id": 10,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "(1 - ((sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", response_code_class=\"5xx\", monitored_resource=\"cloud_run_revision\"}[7d])) or vector(0)) / sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\"}[7d])))) * 100",
+          "refId": "A",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        }
+      ],
+      "title": "1. Public API Availability (7d)",
+      "type": "stat",
+      "description": "7-day rolling Cloud Run availability for osv-grpc-v1 (SLO: 99.9%). Click to open Dashboard 1."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "7-day rolling HTTP Load Balancer availability for website.* (SLO: 99.9%). Click to open Dashboard 1.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 99.5
+              },
+              {
+                "color": "green",
+                "value": 99.9
+              }
+            ]
+          },
+          "unit": "percent",
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Open 1. Executive Overview & SLAs",
+              "url": "/d/osv-exec-overview"
+            }
+          ],
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "id": 14,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "(1 - ((sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\", response_code_class=~\"500|5xx\"}[7d])) or vector(0)) / sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\"}[7d])))) * 100",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "title": "Website Availability (7d)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "Elapsed time since the most recent new or updated vulnerability record was imported across all upstream sources. Click to open Dashboard 3 (Feed Staleness).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 3600
+              },
+              {
+                "color": "red",
+                "value": 14400
+              }
+            ]
+          },
+          "unit": "s",
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Open 3. Vulnerability Data Quality & Ecosystem Health",
+              "url": "/d/osv-data-quality-drift"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 4
+      },
+      "id": 15,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "clamp_min(time() - max(osv_importer_last_new_record_timestamp_seconds), 0)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "title": "Time Since Last Import (New Record)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "Time since the importer CronJob (runs every 15m; alert threshold 90m) last succeeded. Click to open Dashboard 7 (CronJobs & Storage).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 2700
+              },
+              {
+                "color": "red",
+                "value": 5400
+              }
+            ]
+          },
+          "unit": "s",
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Open 7. CronJobs & Storage Capacity",
+              "url": "/d/osv-cronjobs-storage"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 4
+      },
+      "id": 16,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "clamp_min(time() - max(kube_cronjob_status_last_successful_time{cronjob=\"importer\"}), 0)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "title": "Last Importer CronJob Success",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 5000
+              },
+              {
+                "color": "red",
+                "value": 20000
+              }
+            ]
+          },
+          "unit": "short",
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Open 2. Ingestion & Worker Pipeline Operations",
+              "url": "/d/osv-pipeline-ingestion-ops"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 8
+      },
+      "id": 11,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "sum(pubsub_googleapis_com:subscription_num_undelivered_messages{subscription_id=\"default\"}) or vector(0)",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        }
+      ],
+      "title": "2. Worker Queue Backlog (default)",
+      "type": "stat",
+      "description": "Undelivered Pub/Sub messages waiting in the primary worker subscription. Click to open Dashboard 2 (Ingestion & Worker Pipeline Operations)."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "unit": "short",
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Open 3. Vulnerability Data Quality & Ecosystem Health",
+              "url": "/d/osv-data-quality-drift"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 8
+      },
+      "id": 12,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "sum(max by (type) (osv_recordchecker_drift)) or vector(0)",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        }
+      ],
+      "title": "3. Datastore vs. GCS Drift",
+      "type": "stat",
+      "description": "Missing or stale GCS vulnerability blobs relative to Datastore detected by recordchecker. Click to open Dashboard 3 (Data Quality & Ecosystem Health)."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "Percentage of Gitter's 6TiB persistent SSD git cache currently used. Click to open Dashboard 6 (Gitter & Recoverer Deep-Dive).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 88
+              }
+            ]
+          },
+          "unit": "percent",
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Open 6. Gitter & Recoverer Deep-Dive",
+              "url": "/d/osv-gitter-recoverer"
+            }
+          ],
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 12
+      },
+      "id": 17,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "100 * max(osv_gitter_disk_used_bytes) / clamp_min(max(osv_gitter_disk_total_bytes), 1)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "title": "Gitter SSD Disk Used %",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#5794F2",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "orange",
+                "value": 30
+              },
+              {
+                "color": "green",
+                "value": 60
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Open 4. CVE & Feed Conversions",
+              "url": "/d/osv-cve-feed-conversions"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 12
+      },
+      "id": 13,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "100 * sum(max without (instance, pod) (osv_cve_conversion_outcomes{outcome=\"Successful\"})) / clamp_min(sum(max without (instance, pod) (osv_cve_conversion_outcomes{outcome!~\"Rejected|NoSoftware\"})), 1)",
+          "refId": "A",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        }
+      ],
+      "title": "4. Actionable CVE Conversion Rate",
+      "type": "stat",
+      "description": "Percentage of actionable CVEs successfully converted into OSV records across vulnfeeds/. Click to open Dashboard 4 (CVE & Feed Conversions)."
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 16
       },
       "id": 101,
       "panels": [],
@@ -202,7 +812,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 10
+        "y": 17
       },
       "id": 20,
       "options": {
@@ -274,7 +884,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Data Quality & Feed Freshness",
-                  "url": "/d/osv-data-quality-drift"
+                  "url": "/d/osv-data-quality-drift",
+                  "oneClick": true
                 }
               ],
               "name": "node-sources",
@@ -317,7 +928,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Data Quality & Feed Freshness",
-                  "url": "/d/osv-data-quality-drift"
+                  "url": "/d/osv-data-quality-drift",
+                  "oneClick": true
                 }
               ],
               "name": "val-sources",
@@ -348,7 +960,7 @@
                 },
                 "size": 12,
                 "text": {
-                  "fixed": "Pub/Sub Queue Backlog"
+                  "fixed": "Pub/Sub Backlog (default)"
                 },
                 "valign": "top"
               },
@@ -379,7 +991,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Pipeline & Ingestion Ops",
-                  "url": "/d/osv-pipeline-ingestion-ops"
+                  "url": "/d/osv-pipeline-ingestion-ops",
+                  "oneClick": true
                 }
               ],
               "name": "node-queue",
@@ -422,7 +1035,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Pipeline & Ingestion Ops",
-                  "url": "/d/osv-pipeline-ingestion-ops"
+                  "url": "/d/osv-pipeline-ingestion-ops",
+                  "oneClick": true
                 }
               ],
               "name": "val-queue",
@@ -501,7 +1115,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Data Quality & Drift",
-                  "url": "/d/osv-data-quality-drift"
+                  "url": "/d/osv-data-quality-drift",
+                  "oneClick": true
                 }
               ],
               "name": "node-dataset",
@@ -544,7 +1159,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Data Quality & Drift",
-                  "url": "/d/osv-data-quality-drift"
+                  "url": "/d/osv-data-quality-drift",
+                  "oneClick": true
                 }
               ],
               "name": "val-dataset",
@@ -606,7 +1222,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Gitter & Recoverer Deep Dive",
-                  "url": "/d/osv-gitter-recoverer"
+                  "url": "/d/osv-gitter-recoverer",
+                  "oneClick": true
                 }
               ],
               "name": "node-gitter",
@@ -649,7 +1266,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Gitter & Recoverer Deep Dive",
-                  "url": "/d/osv-gitter-recoverer"
+                  "url": "/d/osv-gitter-recoverer",
+                  "oneClick": true
                 }
               ],
               "name": "val-gitter",
@@ -692,7 +1310,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open API Serving & Analytics",
-                  "url": "/d/osv-api-serving"
+                  "url": "/d/osv-api-serving",
+                  "oneClick": true
                 }
               ],
               "name": "node-api",
@@ -735,7 +1354,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open API Serving & Analytics",
-                  "url": "/d/osv-api-serving"
+                  "url": "/d/osv-api-serving",
+                  "oneClick": true
                 }
               ],
               "name": "val-api",
@@ -778,7 +1398,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Executive Overview",
-                  "url": "/d/osv-exec-overview"
+                  "url": "/d/osv-exec-overview",
+                  "oneClick": true
                 }
               ],
               "name": "node-web",
@@ -821,7 +1442,8 @@
                 {
                   "targetBlank": false,
                   "title": "Open Executive Overview",
-                  "url": "/d/osv-exec-overview"
+                  "url": "/d/osv-exec-overview",
+                  "oneClick": true
                 }
               ],
               "name": "val-web",
@@ -855,7 +1477,7 @@
             "type": "prometheus",
             "uid": "gmp"
           },
-          "expr": "count(osv_importer_last_new_record_timestamp_seconds)",
+          "expr": "count(max by (source) (osv_importer_last_new_record_timestamp_seconds))",
           "instant": true,
           "legendFormat": "Sources",
           "refId": "A"
@@ -875,7 +1497,7 @@
             "type": "prometheus",
             "uid": "gmp"
           },
-          "expr": "sum(osv_dataset_total_vulnerabilities{ecosystem=\"all\"})",
+          "expr": "max(osv_dataset_total_vulnerabilities{ecosystem=\"all\"})",
           "instant": true,
           "legendFormat": "Total Vulns",
           "refId": "C"
@@ -885,7 +1507,7 @@
             "type": "prometheus",
             "uid": "gmp"
           },
-          "expr": "(sum(osv_gitter_disk_used_bytes) / sum(osv_gitter_disk_total_bytes)) * 100",
+          "expr": "100 * max(osv_gitter_disk_used_bytes) / clamp_min(max(osv_gitter_disk_total_bytes), 1)",
           "instant": true,
           "legendFormat": "Gitter Disk %",
           "refId": "D"
@@ -895,7 +1517,7 @@
             "type": "prometheus",
             "uid": "gmp"
           },
-          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\"}[5m]))",
+          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\"}[5m])) or vector(0)",
           "instant": true,
           "legendFormat": "API RPS",
           "refId": "E"
@@ -905,7 +1527,7 @@
             "type": "prometheus",
             "uid": "gmp"
           },
-          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-website\", monitored_resource=\"cloud_run_revision\"}[5m]))",
+          "expr": "sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\"}[5m])) or vector(0)",
           "instant": true,
           "legendFormat": "Web RPS",
           "refId": "F"
@@ -913,327 +1535,6 @@
       ],
       "title": "OSV.dev Live Pipeline Map",
       "type": "canvas"
-    },
-    {
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 19
-      },
-      "id": 100,
-      "panels": [],
-      "title": "At-a-Glance System Pulse (Click any card to open its dashboard)",
-      "type": "row"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "gmp"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 99.5
-              },
-              {
-                "color": "green",
-                "value": 99.9
-              }
-            ]
-          },
-          "unit": "percent",
-          "decimals": 2,
-          "links": [
-            {
-              "targetBlank": false,
-              "title": "Open 1. Executive Overview & SLAs",
-              "url": "/d/osv-exec-overview"
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 6,
-        "x": 0,
-        "y": 20
-      },
-      "id": 10,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto"
-      },
-      "pluginVersion": "13.4.0",
-      "targets": [
-        {
-          "expr": "(1 - ((sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", response_code_class=\"5xx\", monitored_resource=\"cloud_run_revision\"}[7d])) or vector(0)) / sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\"}[7d])))) * 100",
-          "refId": "A",
-          "instant": true,
-          "datasource": {
-            "type": "prometheus",
-            "uid": "gmp"
-          }
-        }
-      ],
-      "title": "1. Public API Availability (7d)",
-      "type": "stat",
-      "description": "7-day rolling Cloud Run availability for osv-grpc-v1 (SLO: 99.9%). Click to open Dashboard 1."
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "gmp"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 5000
-              },
-              {
-                "color": "red",
-                "value": 20000
-              }
-            ]
-          },
-          "unit": "short",
-          "links": [
-            {
-              "targetBlank": false,
-              "title": "Open 2. Ingestion & Worker Pipeline Operations",
-              "url": "/d/osv-pipeline-ingestion-ops"
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 6,
-        "x": 6,
-        "y": 20
-      },
-      "id": 11,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto"
-      },
-      "pluginVersion": "13.4.0",
-      "targets": [
-        {
-          "expr": "sum(pubsub_googleapis_com:subscription_num_undelivered_messages{subscription_id=\"default\"}) or vector(0)",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "gmp"
-          }
-        }
-      ],
-      "title": "2. Worker Queue Backlog (default)",
-      "type": "stat",
-      "description": "Undelivered Pub/Sub messages waiting in the primary worker subscription. Click to open Dashboard 2 (Ingestion & Worker Pipeline Operations)."
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "gmp"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 10
-              }
-            ]
-          },
-          "unit": "short",
-          "links": [
-            {
-              "targetBlank": false,
-              "title": "Open 3. Vulnerability Data Quality & Ecosystem Health",
-              "url": "/d/osv-data-quality-drift"
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 6,
-        "x": 12,
-        "y": 20
-      },
-      "id": 12,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto"
-      },
-      "pluginVersion": "13.4.0",
-      "targets": [
-        {
-          "expr": "sum(max by (type) (osv_recordchecker_drift)) or vector(0)",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "gmp"
-          }
-        }
-      ],
-      "title": "3. Datastore vs. GCS Drift",
-      "type": "stat",
-      "description": "Missing or stale GCS vulnerability blobs relative to Datastore detected by recordchecker. Click to open Dashboard 3 (Data Quality & Ecosystem Health)."
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "gmp"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#5794F2",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 0
-              },
-              {
-                "color": "orange",
-                "value": 30
-              },
-              {
-                "color": "green",
-                "value": 60
-              }
-            ]
-          },
-          "unit": "percent",
-          "decimals": 1,
-          "links": [
-            {
-              "targetBlank": false,
-              "title": "Open 4. CVE & Feed Conversions",
-              "url": "/d/osv-cve-feed-conversions"
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 6,
-        "x": 18,
-        "y": 20
-      },
-      "id": 13,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto"
-      },
-      "pluginVersion": "13.4.0",
-      "targets": [
-        {
-          "expr": "100 * sum(max without (instance, pod) (osv_cve_conversion_outcomes{outcome=\"Successful\"})) / clamp_min(sum(max without (instance, pod) (osv_cve_conversion_outcomes{outcome!~\"Rejected|NoSoftware\"})), 1)",
-          "refId": "A",
-          "instant": true,
-          "datasource": {
-            "type": "prometheus",
-            "uid": "gmp"
-          }
-        }
-      ],
-      "title": "4. Actionable CVE Conversion Rate",
-      "type": "stat",
-      "description": "Percentage of actionable CVEs successfully converted into OSV records across vulnfeeds/. Click to open Dashboard 4 (CVE & Feed Conversions)."
     }
   ],
   "refresh": "1m",

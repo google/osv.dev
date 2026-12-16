@@ -200,6 +200,14 @@ A list of all current ecosystems is available at
 **Note:**
 OSV.dev has stopped exporting entries for ecosystems with prefixes (e.g. All `Alpine:.*`). Please refer only to the main ecosystem, the one without the `:.*` suffix, for all vulnerabilities of that ecosystem.
 
+### The GIT ecosystem
+
+`GIT` is a synthetic ecosystem. It is not a data source of its own: OSV adds it to a record at import time, for vulnerabilities that are tracked by commit rather than by a package in an ecosystem.
+
+A record that already names an ecosystem keeps it. `GSD-2022-1001781` is an example: it describes a Linux kernel issue, the ecosystem of its affected package is `Linux`, and it is exported under `Linux`. Because the record already has an ecosystem, a `GIT` entry is not synthesized for it, even though its affected ranges are `GIT` ranges, so it is absent from the `GIT` export.
+
+If a record appears to be missing from a per-ecosystem download, check the `ecosystem` of its affected package first, then look in that ecosystem's export.
+
 ## Contributing Data
 If you work with a project such as a Linux distribution and would like to contribute your security advisories, please follow the steps and [data licensing requirements](./new_source.md#data-licensing) outlined in the [New Data Source](./new_source.md) page.
 

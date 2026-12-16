@@ -22,11 +22,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"cloud.google.com/go/storage"
@@ -40,6 +43,28 @@ const (
 	DefaultPrefixFilter     = "main/"
 	DefaultMinExpectedFiles = 40000
 )
+
+var validCopyrightPathRe = regexp.MustCompile(`^[a-zA-Z0-9+._/-]+$`)
+
+// isValidCopyrightPath reports whether entry is a clean, relative path with
+// only safe characters for curl config entries and workDir-contained outputs.
+func isValidCopyrightPath(entry string) bool {
+	if !validCopyrightPathRe.MatchString(entry) {
+		return false
+	}
+	if strings.HasPrefix(entry, "/") || strings.HasPrefix(entry, "-") {
+		return false
+	}
+	if strings.Contains(entry, "..") {
+		return false
+	}
+	cleaned := path.Clean(entry)
+	if cleaned != entry || !fs.ValidPath(cleaned) || cleaned == "." {
+		return false
+	}
+
+	return true
+}
 
 // ExtractUnstableCopyright parses Debian changelogs filelist YAML content from a reader
 // and extracts the unstable_copyright path for each package matching the specified prefixFilter.
@@ -76,6 +101,11 @@ func ExtractUnstableCopyright(r io.Reader, prefixFilter string) ([]string, error
 		if inUnstable && !currentPkgFound && strings.HasPrefix(trimmed, "- ") {
 			entry := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "- ")), `"'`)
 			if strings.HasSuffix(entry, "unstable_copyright") && (prefixFilter == "" || strings.HasPrefix(entry, prefixFilter)) {
+				if !isValidCopyrightPath(entry) {
+					logger.Warn("Skipping unsafe copyright path", slog.String("path", entry))
+
+					continue
+				}
 				results = append(results, entry)
 				currentPkgFound = true
 			}
@@ -127,16 +157,23 @@ func fetchCopyrightFiles(ctx context.Context, filelistURL, prefixFilter string) 
 
 // GenerateCurlConfiguration generates a curl config file for parallel downloads.
 func GenerateCurlConfiguration(filelist []string, urlBase, configPath string) error {
+	for _, relPath := range filelist {
+		if !isValidCopyrightPath(relPath) {
+			return fmt.Errorf("unsafe copyright path: %q", relPath)
+		}
+	}
+
 	file, err := os.Create(configPath)
 	if err != nil {
 		return fmt.Errorf("failed to create curl config file: %w", err)
 	}
 	defer file.Close()
 
+	base := strings.TrimRight(urlBase, "/")
 	w := bufio.NewWriter(file)
-	for _, path := range filelist {
-		fullURL := fmt.Sprintf("%s/%s", strings.TrimRight(urlBase, "/"), strings.TrimLeft(path, "/"))
-		if _, err := fmt.Fprintf(w, "--output %s\nurl = %s\n", path, fullURL); err != nil {
+	for _, relPath := range filelist {
+		fullURL := base + "/" + relPath
+		if _, err := fmt.Fprintf(w, "--output %s\nurl = %s\n", relPath, fullURL); err != nil {
 			return fmt.Errorf("failed to write curl config entry: %w", err)
 		}
 	}

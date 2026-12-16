@@ -24,3 +24,6 @@ sql:
             nullable: true
             go_type:
               type: "[]byte"
+          - column: "source_repositories.config"
+            go_type:
+              type: "sourceRepoConfig"

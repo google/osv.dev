@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fsouza/fake-gcs-server/fakestorage"
@@ -825,5 +826,75 @@ func TestGitVersionsToCommits_Canonicalization(t *testing.T) {
 				t.Errorf("GitVersionsToCommits() gotSuccessful mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+type countingCanonicalCache struct {
+	git.InMemoryRepoTagsCache
+
+	getCanonicalCalls atomic.Int64
+}
+
+func (c *countingCanonicalCache) GetCanonicalLink(repo string) (string, bool) {
+	c.getCanonicalCalls.Add(1)
+	return c.InMemoryRepoTagsCache.GetCanonicalLink(repo)
+}
+
+func TestGitVersionsToCommits_DeduplicatesCanonicalLinkLookups(t *testing.T) {
+	t.Parallel()
+
+	cache := &countingCanonicalCache{}
+	repo1 := "https://github.com/example/repo1"
+	repo2 := "https://github.com/example/repo2"
+	cache.SetCanonicalLink(repo1, repo1)
+	cache.SetCanonicalLink(repo2, repo2)
+	cache.Set(repo1, git.RepoTagsMap{
+		NormalizedTag: map[string]git.NormalizedTag{
+			"1-0-0": {OriginalTag: "v1.0.0", Commit: "commit1"},
+			"1-0-1": {OriginalTag: "v1.0.1", Commit: "commit2"},
+		},
+	})
+	cache.Set(repo2, git.RepoTagsMap{
+		NormalizedTag: map[string]git.NormalizedTag{
+			"2-0-0": {OriginalTag: "v2.0.0", Commit: "commit3"},
+		},
+	})
+
+	// Create 20 ranges targeting repo1 and 10 targeting repo2.
+	ranges := make([]models.RangeWithMetadata, 0, 30)
+	for range 20 {
+		ranges = append(ranges, models.RangeWithMetadata{
+			Range: &osvschema.Range{
+				Type: osvschema.Range_GIT,
+				Repo: repo1,
+				Events: []*osvschema.Event{
+					{Introduced: "1.0.0"},
+					{Fixed: "1.0.1"},
+				},
+			},
+		})
+	}
+	for range 10 {
+		ranges = append(ranges, models.RangeWithMetadata{
+			Range: &osvschema.Range{
+				Type: osvschema.Range_GIT,
+				Repo: repo2,
+				Events: []*osvschema.Event{
+					{Introduced: "0"},
+					{Fixed: "2.0.0"},
+				},
+			},
+		})
+	}
+
+	metrics := &models.ConversionMetrics{}
+	resolved, unresolved, _ := GitVersionsToCommits(ranges, []string{repo1, repo2}, metrics, cache, http.DefaultClient)
+	if len(resolved) != 30 || len(unresolved) != 0 {
+		t.Fatalf("got resolved=%d unresolved=%d, want 30/0", len(resolved), len(unresolved))
+	}
+
+	// Each unique repo URL should only be looked up once via FindCanonicalLink.
+	if got := cache.getCanonicalCalls.Load(); got != 2 {
+		t.Errorf("GetCanonicalLink called %d times, want 2", got)
 	}
 }

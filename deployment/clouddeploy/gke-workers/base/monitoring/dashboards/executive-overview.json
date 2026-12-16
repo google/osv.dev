@@ -98,9 +98,9 @@
       },
       "id": 3,
       "options": {
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "justifyMode": "center",
+        "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -171,9 +171,9 @@
       },
       "id": 4,
       "options": {
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "justifyMode": "center",
+        "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -244,9 +244,9 @@
       },
       "id": 2,
       "options": {
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "justifyMode": "center",
+        "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -507,9 +507,45 @@
       "pluginVersion": "13.4.0",
       "targets": [
         {
-          "expr": "sum by (response_code_class) (rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\"}[5m]))",
+          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\", response_code_class=\"5xx\"}[5m]))",
           "refId": "A",
-          "legendFormat": "{{response_code_class}}",
+          "legendFormat": "5xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\", response_code_class=\"4xx\"}[5m]))",
+          "refId": "B",
+          "legendFormat": "4xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\", response_code_class=\"3xx\"}[5m]))",
+          "refId": "C",
+          "legendFormat": "3xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\", response_code_class=\"2xx\"}[5m]))",
+          "refId": "D",
+          "legendFormat": "2xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(run_googleapis_com:request_count{service_name=\"osv-grpc-v1\", monitored_resource=\"cloud_run_revision\", response_code_class=\"1xx\"}[5m]))",
+          "refId": "E",
+          "legendFormat": "1xx",
           "datasource": {
             "type": "prometheus",
             "uid": "gmp"
@@ -679,6 +715,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "other"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#8E8E8E",
+                  "mode": "fixed"
+                }
+              }
+            ]
           }
         ]
       },
@@ -709,9 +760,54 @@
       "pluginVersion": "13.4.0",
       "targets": [
         {
-          "expr": "sum by (code_class) (label_replace(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\"}[5m]), \"code_class\", \"${1}xx\", \"response_code_class\", \"^([1-5]).*\"))",
+          "expr": "sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\", response_code_class=~\"5.*\"}[5m]))",
           "refId": "A",
-          "legendFormat": "{{code_class}}",
+          "legendFormat": "5xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\", response_code_class=~\"4.*\"}[5m]))",
+          "refId": "B",
+          "legendFormat": "4xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\", response_code_class=~\"3.*\"}[5m]))",
+          "refId": "C",
+          "legendFormat": "3xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\", response_code_class=~\"2.*\"}[5m]))",
+          "refId": "D",
+          "legendFormat": "2xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\", response_code_class=~\"1.*\"}[5m]))",
+          "refId": "E",
+          "legendFormat": "1xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          }
+        },
+        {
+          "expr": "sum(rate(loadbalancing_googleapis_com:https_request_count{monitored_resource=\"https_lb_rule\", url_map_name=~\"website.*\", response_code_class!~\"[1-5].*\"}[5m]))",
+          "refId": "F",
+          "legendFormat": "other",
           "datasource": {
             "type": "prometheus",
             "uid": "gmp"

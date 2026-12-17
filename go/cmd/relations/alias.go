@@ -120,18 +120,20 @@ func createAliasGroup(ctx context.Context, cl *datastore.Client, vulnIDs []strin
 // The returned slice contains the vuln ID itself, all the IDs from the vuln's raw aliases, all the IDs of vulns that have
 // the current vuln as an alias, and repeat for every vuln encountered.
 func computeAliases(vulnID string, visited map[string]struct{}, vulnAliases map[string]map[string]struct{}) []string {
+	if _, ok := visited[vulnID]; ok {
+		return nil
+	}
+
+	visited[vulnID] = struct{}{}
 	toVisit := []string{vulnID}
 	var vulnIDs []string
 	for len(toVisit) > 0 {
 		vulnID, toVisit = toVisit[0], toVisit[1:]
-		if _, ok := visited[vulnID]; ok {
-			continue
-		}
-		visited[vulnID] = struct{}{}
 		vulnIDs = append(vulnIDs, vulnID)
 
 		for aliasID := range vulnAliases[vulnID] {
-			if !slices.Contains(toVisit, aliasID) {
+			if _, ok := visited[aliasID]; !ok {
+				visited[aliasID] = struct{}{}
 				toVisit = append(toVisit, aliasID)
 			}
 		}

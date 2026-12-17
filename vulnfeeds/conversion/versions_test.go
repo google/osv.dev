@@ -906,7 +906,6 @@ func TestExtractVersionInfo(t *testing.T) {
 }
 
 func TestExtractVersionInfoRangeOrder(t *testing.T) {
-	str := func(s string) *string { return &s }
 	cveWith := func(match models.CPEMatch) models.NVDCVE {
 		match.Vulnerable = true
 		match.Criteria = "cpe:2.3:a:example:example:*:*:*:*:*:*:*:*"
@@ -921,39 +920,39 @@ func TestExtractVersionInfoRangeOrder(t *testing.T) {
 	}{
 		{
 			description: "introduced before fixed",
-			match:       models.CPEMatch{VersionStartIncluding: str("1.0"), VersionEndExcluding: str("1.1")},
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0"), VersionEndExcluding: new("1.1")},
 		},
 		{
 			description: "fixed is a pre-release of introduced",
-			match:       models.CPEMatch{VersionStartIncluding: str("1.0"), VersionEndExcluding: str("1.0b4")},
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0"), VersionEndExcluding: new("1.0b4")},
 			wantNote:    "Warning: introduced version 1.0 does not come before fixed version 1.0b4",
 		},
 		{
 			description: "introduced equals fixed",
-			match:       models.CPEMatch{VersionStartIncluding: str("1.0.1"), VersionEndExcluding: str("1.0.1")},
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0.1"), VersionEndExcluding: new("1.0.1")},
 			wantNote:    "Warning: introduced version 1.0.1 does not come before fixed version 1.0.1",
 		},
 		{
 			description: "fixed inferred from an included end before introduced",
-			match:       models.CPEMatch{VersionStartIncluding: str("1.0.1"), VersionEndIncluding: str("1.0a1")},
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0.1"), VersionEndIncluding: new("1.0a1")},
 			wantNote:    "Warning: introduced version 1.0.1 does not come before fixed version 1.0b4",
 		},
 		{
 			description: "included end just before introduced",
-			match:       models.CPEMatch{VersionStartIncluding: str("1.0.1"), VersionEndIncluding: str("1.0")},
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0.1"), VersionEndIncluding: new("1.0")},
 			wantNote:    "Warning: introduced version 1.0.1 does not come before fixed version 1.0.1",
 		},
 		{
 			description: "last_affected equals introduced",
-			match:       models.CPEMatch{VersionStartIncluding: str("1.1"), VersionEndIncluding: str("1.1")},
+			match:       models.CPEMatch{VersionStartIncluding: new("1.1"), VersionEndIncluding: new("1.1")},
 		},
 		{
 			description: "last_affected after introduced, no later version to infer fixed from",
-			match:       models.CPEMatch{VersionStartIncluding: str("1.0.1"), VersionEndIncluding: str("1.1")},
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0.1"), VersionEndIncluding: new("1.1")},
 		},
 		{
 			description: "unknown version is not compared",
-			match:       models.CPEMatch{VersionStartIncluding: str("2.0"), VersionEndExcluding: str("1.0")},
+			match:       models.CPEMatch{VersionStartIncluding: new("2.0"), VersionEndExcluding: new("1.0")},
 		},
 	}
 	for _, tc := range tests {

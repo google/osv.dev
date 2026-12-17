@@ -50,7 +50,11 @@ func (c ConversionOutcome) String() string {
 }
 
 // ShouldEmit returns true if the record should be emitted based on its outcome and the rejectFailed flag.
+// Records with an Error outcome are never emitted so transient conversion failures do not overwrite valid outputs.
 func (c ConversionOutcome) ShouldEmit(rejectFailed bool) bool {
+	if c == Error {
+		return false
+	}
 	if !rejectFailed {
 		return true
 	}
@@ -99,7 +103,11 @@ func (m *ConversionMetrics) AddNotef(format string, a ...any) {
 }
 
 // SetOutcome sets the outcome of the conversion only if it's not already set, or has become successful.
+// Once Outcome is Error, it is not overwritten.
 func (m *ConversionMetrics) SetOutcome(outcome ConversionOutcome) {
+	if m.Outcome == Error {
+		return
+	}
 	if m.Outcome == ConversionUnknown || outcome == Successful {
 		m.Outcome = outcome
 	}
@@ -136,6 +144,9 @@ const (
 )
 
 func DetermineOutcome(metrics *ConversionMetrics) {
+	if metrics.Outcome == Error {
+		return
+	}
 	// check if we have affected ranges/versions.
 	if len(metrics.Repos) == 0 {
 		// Fix unlikely, as no repos to resolve
@@ -150,4 +161,36 @@ func DetermineOutcome(metrics *ConversionMetrics) {
 	} else {
 		metrics.SetOutcome(NoRanges)
 	}
+}
+
+// CNAScorecard summarizes conversion outcomes and range statistics for a single Assigner CNA.
+type CNAScorecard struct {
+	CNA              string         `json:"cna"`
+	TotalCVEs        int            `json:"total_cves"`
+	Successful       int            `json:"successful"`
+	Rejected         int            `json:"rejected"`
+	NoSoftware       int            `json:"no_software"`
+	NoRepos          int            `json:"no_repos"`
+	NoCommitRanges   int            `json:"no_commit_ranges"`
+	NoRanges         int            `json:"no_ranges"`
+	FixUnresolvable  int            `json:"fix_unresolvable"`
+	Error            int            `json:"error"`
+	SuccessRatePct   float64        `json:"success_rate_pct"`
+	ResolvedRanges   int            `json:"resolved_ranges"`
+	UnresolvedRanges int            `json:"unresolved_ranges"`
+	Outcomes         map[string]int `json:"outcomes,omitempty"`
+}
+
+// ConversionSummaryReport aggregates conversion outcomes, range extraction sources,
+// reference types, and per-CNA scorecards across a bulk conversion run.
+type ConversionSummaryReport struct {
+	Converter        string         `json:"converter"`
+	GeneratedAt      string         `json:"generated_at"`
+	TotalCVEs        int            `json:"total_cves"`
+	OutcomeCounts    map[string]int `json:"outcome_counts"`
+	VersionSources   map[string]int `json:"version_sources"`
+	ReferenceTypes   map[string]int `json:"reference_types"`
+	ResolvedRanges   int            `json:"resolved_ranges"`
+	UnresolvedRanges int            `json:"unresolved_ranges"`
+	CNAScorecards    []CNAScorecard `json:"cna_scorecards"`
 }

@@ -16,6 +16,7 @@ package recoverer_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -32,11 +33,37 @@ import (
 	"github.com/google/osv.dev/go/internal/recoverer"
 	"github.com/google/osv.dev/go/osv/clients"
 	"github.com/google/osv.dev/go/testutils"
+	"github.com/klauspost/compress/zstd"
 	"github.com/ossf/osv-schema/bindings/go/osvschema"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+func decodePublishedVuln(t *testing.T, msg *pubsub.Message) *osvschema.Vulnerability {
+	t.Helper()
+	if msg.Attributes["format"] != "json" {
+		t.Errorf("Expected format=json, got %s", msg.Attributes["format"])
+	}
+	if msg.Attributes["content_encoding"] != "zstd" {
+		t.Errorf("Expected content_encoding=zstd, got %s", msg.Attributes["content_encoding"])
+	}
+	if msg.Attributes["original_sha256"] == "" {
+		t.Errorf("Expected non-empty original_sha256")
+	}
+	var rawJSON []byte
+	rawJSON, err := zstd.DecodeTo(rawJSON, msg.Data)
+	if err != nil {
+		t.Fatalf("Failed to decode zstd payload: %v", err)
+	}
+	var vuln osvschema.Vulnerability
+	if err := protojson.Unmarshal(rawJSON, &vuln); err != nil {
+		t.Fatalf("Failed to unmarshal published JSON: %v", err)
+	}
+
+	return &vuln
+}
 
 func TestMain(m *testing.M) {
 	testutils.RunWithDatastoreEmulator(m)
@@ -278,19 +305,28 @@ summary: "Git test summary"
 	if pubMsg.Attributes["path"] != "vulns/TEST-GIT-1.yaml" {
 		t.Errorf("Expected path vulns/TEST-GIT-1.yaml, got %s", pubMsg.Attributes["path"])
 	}
-	if pubMsg.Attributes["skip_hash_check"] != "true" {
-		t.Errorf("Expected skip_hash_check true, got %s", pubMsg.Attributes["skip_hash_check"])
+	if pubMsg.Attributes["git_commit"] != "abcdef123456" {
+		t.Errorf("Expected git_commit abcdef123456, got %s", pubMsg.Attributes["git_commit"])
 	}
 
-	var pubVuln osvschema.Vulnerability
-	if err := proto.Unmarshal(pubMsg.Data, &pubVuln); err != nil {
-		t.Fatalf("Failed to unmarshal published proto: %v", err)
-	}
+	pubVuln := decodePublishedVuln(t, pubMsg)
 	if pubVuln.GetId() != "TEST-GIT-1" {
 		t.Errorf("Expected vuln ID TEST-GIT-1, got %s", pubVuln.GetId())
 	}
 	if pubVuln.GetSummary() != "Git test summary" {
 		t.Errorf("Expected summary 'Git test summary', got %s", pubVuln.GetSummary())
+	}
+
+	// Mismatched ID at source path is ignored without publishing.
+	publisherMock.Messages = nil
+	gitterMock.fileContentFunc = func(_ context.Context, _ *gitterpb.FileContentRequest) (*gitterpb.FileContentResponse, error) {
+		return &gitterpb.FileContentResponse{Content: []byte("id: OTHER-ID\nmodified: \"2025-01-01T00:00:00Z\"\n")}, nil
+	}
+	if err := rec.HandleGCSMissing(ctx, msg); err != nil {
+		t.Fatalf("HandleGCSMissing on ID mismatch returned error: %v", err)
+	}
+	if len(publisherMock.Messages) != 0 {
+		t.Errorf("Expected 0 published messages on ID mismatch, got %d", len(publisherMock.Messages))
 	}
 }
 
@@ -353,10 +389,10 @@ func TestHandleGCSMissing_Bucket(t *testing.T) {
 		t.Fatalf("Expected 1 published message, got %d", len(publisherMock.Messages))
 	}
 	pubMsg := publisherMock.Messages[0]
-	var pubVuln osvschema.Vulnerability
-	if err := proto.Unmarshal(pubMsg.Data, &pubVuln); err != nil {
-		t.Fatalf("Failed to unmarshal published proto: %v", err)
+	if pubMsg.Attributes["gcs_generation"] != "1" {
+		t.Errorf("Expected gcs_generation=1, got %s", pubMsg.Attributes["gcs_generation"])
 	}
+	pubVuln := decodePublishedVuln(t, pubMsg)
 	if pubVuln.GetId() != "TEST-BUCKET-1" {
 		t.Errorf("Expected vuln ID TEST-BUCKET-1, got %s", pubVuln.GetId())
 	}
@@ -422,10 +458,7 @@ func TestHandleGCSMissing_REST(t *testing.T) {
 		t.Fatalf("Expected 1 published message, got %d", len(publisherMock.Messages))
 	}
 	pubMsg := publisherMock.Messages[0]
-	var pubVuln osvschema.Vulnerability
-	if err := proto.Unmarshal(pubMsg.Data, &pubVuln); err != nil {
-		t.Fatalf("Failed to unmarshal published proto: %v", err)
-	}
+	pubVuln := decodePublishedVuln(t, pubMsg)
 	if pubVuln.GetId() != "TEST-REST-1" {
 		t.Errorf("Expected vuln ID TEST-REST-1, got %s", pubVuln.GetId())
 	}
@@ -769,5 +802,65 @@ func TestHandleGeneric(t *testing.T) {
 
 	if err := rec.HandleGeneric(ctx, msg); err != nil {
 		t.Fatalf("HandleGeneric returned error: %v", err)
+	}
+}
+
+func TestHandleGCSMissing_ArchivedSource(t *testing.T) {
+	ctx := context.Background()
+	dsClient := testutils.MustNewDatastoreClientForTesting(t)
+	gcsMock := testutils.NewMockStorage()
+	publisherMock := &testutils.MockPublisher{}
+
+	sourceRepoStore := osvdatastore.NewSourceRepositoryStore(dsClient)
+	if err := sourceRepoStore.Update(ctx, "archived-src", &models.SourceRepository{
+		Name:     "archived-src",
+		Type:     models.SourceRepositoryTypeGit,
+		Archived: true,
+		Git: &models.SourceRepoGit{
+			URL:              "https://github.com/example/archived.git",
+			LastSyncedCommit: "deadbeef",
+		},
+		Extension: ".json",
+	}); err != nil {
+		t.Fatalf("Failed to create archived SourceRepository: %v", err)
+	}
+
+	vulnKey := datastore.NameKey("Vulnerability", "GSD-2021-1", nil)
+	if _, err := dsClient.Put(ctx, vulnKey, &osvdatastore.Vulnerability{
+		SourceID: "archived-src:GSD-2021-1.json",
+		Modified: time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC),
+	}); err != nil {
+		t.Fatalf("Failed to put Vulnerability: %v", err)
+	}
+
+	gitterCalled := false
+	gitterMock := &mockGitterClient{
+		fileContentFunc: func(_ context.Context, _ *gitterpb.FileContentRequest) (*gitterpb.FileContentResponse, error) {
+			gitterCalled = true
+			return nil, errors.New("should not call Gitter for archived source")
+		},
+	}
+
+	rec := recoverer.New(recoverer.Config{
+		Stores: recoverer.Stores{
+			DatastoreClient: dsClient,
+			SourceRepo:      sourceRepoStore,
+			GCS:             gcsMock,
+			Publisher:       publisherMock,
+		},
+		GitterClient: gitterMock,
+	})
+
+	msg := &pubsub.Message{
+		Attributes: map[string]string{"id": "GSD-2021-1"},
+	}
+	if err := rec.HandleGCSMissing(ctx, msg); err != nil {
+		t.Fatalf("Expected nil error (ack) for archived source, got %v", err)
+	}
+	if gitterCalled {
+		t.Error("Expected Gitter not to be called for archived source")
+	}
+	if len(publisherMock.Messages) != 0 {
+		t.Errorf("Expected 0 published messages, got %d", len(publisherMock.Messages))
 	}
 }

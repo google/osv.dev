@@ -1529,6 +1529,35 @@ class UpdateTest(unittest.TestCase, tests.ExpectationTest(TEST_DATA_DIR)):
     self.expect_dict_equal('ubuntu_severity_type', bug._to_dict())
 
 
+class OssFuzzUpdateGuardTest(unittest.TestCase):
+  """Tests OSS-Fuzz embargo and path guards in _do_update."""
+
+  @mock.patch.object(worker.TaskRunner, '_analyze_vulnerability')
+  @mock.patch('osv.Bug.get_by_id')
+  def test_rejects_non_public_or_mismatched_path(self, mock_get_bug,
+                                                 mock_analyze):
+    """Non-public bugs and mismatched filenames must be skipped before analysis."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      runner = worker.TaskRunner(None, None, tmp_dir, None, None)
+      source_repo = mock.Mock()
+      source_repo.name = 'oss-fuzz'
+      vuln = osv.vulnerability_pb2.Vulnerability(id='OSV-2026-1')
+
+      embargoed_bug = mock.Mock(public=False)
+      mock_get_bug.return_value = embargoed_bug
+      runner._do_update(source_repo, None, vuln, 'vulns/pkg/OSV-2026-1.yaml',
+                        'hash')
+      mock_analyze.assert_not_called()
+      self.assertFalse(embargoed_bug.public)
+      embargoed_bug.put.assert_not_called()
+
+      public_bug = mock.Mock(public=True)
+      mock_get_bug.return_value = public_bug
+      runner._do_update(source_repo, None, vuln, 'vulns/pkg/other.yaml', 'hash')
+      mock_analyze.assert_not_called()
+      public_bug.put.assert_not_called()
+
+
 def setUpModule():
   """Set up the test module."""
   print("Starting Datastore Emulator for the test suite...")

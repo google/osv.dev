@@ -180,6 +180,9 @@ class Importer:
     if bug.source_of_truth == osv.SourceOfTruth.SOURCE_REPO:
       path = osv.source_path(source_repo, bug)
       file_path = os.path.join(osv.repo_path(repo), path)
+      if not osv.is_safe_repo_path(osv.repo_path(repo), file_path):
+        logging.warning('Skipping unsafe source path: %s', path)
+        return
       if not os.path.exists(file_path):
         logging.info(
             'Skipping analysis for %s as the source file no longer exists.',
@@ -337,6 +340,9 @@ class Importer:
 
       vulnerability_path = os.path.join(
           osv.repo_path(repo), osv.source_path(oss_fuzz_source, bug))
+      if not osv.is_safe_repo_path(osv.repo_path(repo), vulnerability_path):
+        logging.warning('Skipping unsafe source path: %s', vulnerability_path)
+        continue
       # Write new PROCESSED bugs that don't exist in the repo yet, or update
       # existing bugs in the repo that have been withdrawn.
       if os.path.exists(vulnerability_path) != bool(bug.withdrawn):
@@ -620,6 +626,9 @@ class Importer:
     # Create tasks for changed files.
     for changed_entry, ts in changed_entries.items():
       path = os.path.join(osv.repo_path(repo), changed_entry)
+      if not osv.is_safe_repo_path(osv.repo_path(repo), path):
+        logging.warning('Skipping unsafe source path: %s', changed_entry)
+        continue
       if not os.path.exists(path):
         # Path no longer exists. It must have been deleted in another commit.
         continue

@@ -1,0 +1,7 @@
+resources:
+- ../../../base/monitoring
+
+patches:
+- path: grafana_deployment.yaml
+- path: grafana_datasources.yaml
+- path: grafana_ingress.yaml

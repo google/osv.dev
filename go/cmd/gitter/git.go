@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/osv.dev/go/internal/metrics"
 	"github.com/google/osv.dev/go/internal/osvutil"
 	"github.com/google/osv.dev/go/logger"
 )
@@ -80,9 +81,19 @@ func runCmd(ctx context.Context, dir string, env []string, name string, args ...
 	return out, nil
 }
 
+// gitAllowedProtocols restricts the transport protocols git may use for remote operations.
+var gitAllowedProtocols = "http:https:git"
+
+func gitNetworkEnv() []string {
+	return []string{
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_ALLOW_PROTOCOL=" + gitAllowedProtocols,
+	}
+}
+
 // cloneRepo clones a git repository into repoPath.
 func cloneRepo(ctx context.Context, repoURL string, repoPath string) error {
-	_, err := runCmd(ctx, "", []string{"GIT_TERMINAL_PROMPT=0"}, "git", "clone", "--", repoURL, repoPath)
+	_, err := runCmd(ctx, "", gitNetworkEnv(), "git", "clone", "--", repoURL, repoPath)
 	return err
 }
 
@@ -120,7 +131,7 @@ func attemptGitRecovery(ctx context.Context, repoPath string, err error) bool {
 // --force lets a tag that was moved upstream be updated rather than failing the fetch.
 // --prune and --prune-tags remove branches and tags that were deleted upstream.
 func fetchRepo(ctx context.Context, repoPath string) error {
-	_, err := runCmd(ctx, repoPath, []string{"GIT_TERMINAL_PROMPT=0"}, "git", "-c", "remote.origin.followRemoteHead=always", "fetch", "--tags", "--prune", "--prune-tags", "--force", "origin")
+	_, err := runCmd(ctx, repoPath, gitNetworkEnv(), "git", "-c", "remote.origin.followRemoteHead=always", "fetch", "--tags", "--prune", "--prune-tags", "--force", "origin")
 	if err != nil {
 		return fmt.Errorf("git fetch failed: %w", err)
 	}
@@ -151,6 +162,10 @@ func refreshRepo(ctx context.Context, repoURL string, forceUpdate bool) error {
 			// Clone
 			logger.DebugContext(ctx, "Cloning git repository")
 			if err := cloneRepo(ctx, repoURL, repoPath); err != nil {
+				if !osvutil.IsContextError(err) {
+					metrics.RecordGitterDataError(metrics.GitterErrorFetch)
+				}
+
 				return fmt.Errorf("git clone failed: %w", err)
 			}
 		} else {
@@ -192,6 +207,9 @@ func refreshRepo(ctx context.Context, repoURL string, forceUpdate bool) error {
 					}
 
 					if reason != "" {
+						if !osvutil.IsContextError(err) {
+							metrics.RecordGitterDataError(metrics.GitterErrorFetch)
+						}
 						if ok {
 							logger.WarnContext(ctx, "Fetch failed due to "+reason+". Using local repo.",
 								slog.Duration("sinceLastFetch", time.Since(lastFetchTime)),
@@ -212,6 +230,10 @@ func refreshRepo(ctx context.Context, repoURL string, forceUpdate bool) error {
 
 					logger.DebugContext(ctx, "Cloning git repository after fallback")
 					if err := cloneRepo(ctx, repoURL, repoPath); err != nil {
+						if !osvutil.IsContextError(err) {
+							metrics.RecordGitterDataError(metrics.GitterErrorFetch)
+						}
+
 						return fmt.Errorf("git clone failed after fallback: %w", err)
 					}
 				}
@@ -296,8 +318,18 @@ func LoadRepo(ctx context.Context, repoURL string, opts FetchOptions) (*Reposito
 // ArchiveRepo compresses git repository into a blob
 func ArchiveRepo(ctx context.Context, repoURL string) ([]byte, error) {
 	repoDirName := getRepoDirName(repoURL)
+	archiveName := repoDirName + ".zst"
+	if !filepath.IsLocal(archiveName) || strings.ContainsAny(archiveName, "/\\") {
+		return nil, fmt.Errorf("invalid archive path: %q", archiveName)
+	}
 	repoPath := filepath.Join(gitStorePath, repoDirName)
-	archivePath := repoPath + ".zst"
+	archivePath := filepath.Join(gitStorePath, archiveName)
+
+	root, err := os.OpenRoot(gitStorePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open git store root: %w", err)
+	}
+	defer root.Close()
 
 	repoLock := GetRepoLock(repoURL)
 	repoLock.Lock()
@@ -309,7 +341,7 @@ func ArchiveRepo(ctx context.Context, repoURL string) ([]byte, error) {
 
 	// Check if archive needs update
 	// We update if archive does not exist OR if it is older than the last fetch
-	stats, err := os.Stat(archivePath)
+	stats, err := root.Stat(archiveName)
 	if os.IsNotExist(err) || (err == nil && stats.ModTime().Before(lastFetchTime)) {
 		logger.DebugContext(ctx, "Archiving git blob")
 		startArchive := time.Now()
@@ -322,7 +354,7 @@ func ArchiveRepo(ctx context.Context, repoURL string) ([]byte, error) {
 		// Archive
 		// tar --zstd -cf <archivePath> -C "<gitStorePath>/<repoDirName>" .
 		// using -C to archive the relative path so it unzips nicely
-		_, err := runCmd(ctx, "", nil, "tar", "--zstd", "-cf", archivePath, "-C", filepath.Join(gitStorePath, repoDirName), ".")
+		_, err := runCmd(ctx, "", nil, "tar", "--zstd", "-cf", archivePath, "-C", repoPath, ".")
 		if err != nil {
 			return nil, fmt.Errorf("tar zstd failed: %w", err)
 		}
@@ -335,7 +367,7 @@ func ArchiveRepo(ctx context.Context, repoURL string) ([]byte, error) {
 		return nil, ctx.Err()
 	}
 
-	fileData, err := os.ReadFile(archivePath)
+	fileData, err := root.ReadFile(archiveName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read file: %w", err)
 	}

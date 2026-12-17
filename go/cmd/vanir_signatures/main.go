@@ -25,6 +25,9 @@ import (
 	"cloud.google.com/go/datastore"
 	"cloud.google.com/go/storage"
 	osvdatastore "github.com/google/osv.dev/go/internal/database/datastore"
+	"github.com/google/osv.dev/go/internal/database/dualwrite"
+	"github.com/google/osv.dev/go/internal/database/postgres"
+	"github.com/google/osv.dev/go/internal/models"
 	"github.com/google/osv.dev/go/internal/vanir"
 	"github.com/google/osv.dev/go/logger"
 	"github.com/google/osv.dev/go/osv/clients"
@@ -37,22 +40,24 @@ func main() {
 		maxWorkers int
 		dryRun     bool
 		hours      int
-		pythonBin  string
-		scriptPath string
+		sandboxURL string
 	)
 
-	flag.IntVar(&batchSize, "batch-size", 100, "Number of vulnerabilities to process in each batch.")
-	flag.IntVar(&maxWorkers, "max-workers", 10, "Maximum number of parallel batch workers.")
+	flag.IntVar(&batchSize, "batch-size", 1, "Number of vulnerabilities to process serially per worker batch.")
+	flag.IntVar(&maxWorkers, "max-workers", 15, "Maximum number of parallel workers calling vanir-sandbox.")
 	flag.BoolVar(&dryRun, "dry-run", false, "Perform a dry run without modifying GCS or Datastore.")
 	flag.IntVar(&hours, "hours", 0, "Number of hours back to process modified records.")
-	flag.StringVar(&pythonBin, "python-bin", "python3", "Python interpreter binary to use.")
-	flag.StringVar(&scriptPath, "script-path", "/usr/local/bin/generate_signatures.py", "Path to the Python Vanir signature generation script.")
+	flag.StringVar(&sandboxURL, "sandbox-url", os.Getenv("VANIR_SANDBOX_URL"), "Required URL of the remote Cloud Run vanir-sandbox service (defaults to VANIR_SANDBOX_URL).")
 	flag.Parse()
 
 	logger.InitGlobalLogger()
 	defer logger.Close()
 
 	ctx := context.Background()
+
+	if strings.TrimSpace(sandboxURL) == "" {
+		logger.FatalContext(ctx, "VANIR_SANDBOX_URL environment variable or -sandbox-url flag must be set (local non-sandbox execution is disabled)")
+	}
 
 	projectID := os.Getenv("GOOGLE_CLOUD_PROJECT")
 	if projectID == "" {
@@ -78,12 +83,30 @@ func main() {
 	defer storageClient.Close()
 
 	gcsClient := clients.NewGCSClient(storageClient, bucketName)
-	vulnStore := osvdatastore.NewVulnerabilityStore(osvdatastore.VulnStoreConfig{
+	var vulnStore models.VulnerabilityStore = osvdatastore.NewVulnerabilityStore(osvdatastore.VulnStoreConfig{
 		Client: dsClient,
 		GCS:    gcsClient,
 	})
+	if os.Getenv("POSTGRES_HOST") != "" {
+		pgPool, err := postgres.NewPoolFromEnv(ctx)
+		if err != nil {
+			logger.FatalContext(ctx, "Failed to create Postgres pool", slog.Any("error", err))
+		}
+		defer pgPool.Close()
+
+		pgVulnStore := postgres.NewVulnerabilityStore(postgres.VulnStoreConfig{
+			DB: pgPool,
+		})
+		vulnStore = dualwrite.NewVulnerabilityStore(vulnStore, pgVulnStore)
+		logger.InfoContext(ctx, "Enabled PostgreSQL dual-write for VulnerabilityStore")
+	}
 	jobStore := osvdatastore.NewJobDataStore(dsClient)
-	generator := vanir.NewPythonGenerator(pythonBin, scriptPath)
+
+	generator, err := vanir.NewHTTPSignatureGenerator(ctx, sandboxURL)
+	if err != nil {
+		logger.FatalContext(ctx, "Failed to create HTTP Vanir sandbox generator", slog.Any("error", err))
+	}
+	logger.InfoContext(ctx, "Using remote Vanir sandbox generator", slog.String("sandbox_url", generator.SandboxURL))
 
 	runner := &vanir.Runner{
 		VulnStore: vulnStore,

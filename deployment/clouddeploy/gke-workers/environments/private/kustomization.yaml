@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
 - ../../base/core
 - ../../base/ksm
+- service-accounts.yaml
 
 patches:
 - path: backup.yaml
@@ -17,3 +18,4 @@ patches:
 - path: recoverer.yaml
 - path: workers.yaml
 - path: scaler.yaml
+- path: pg-tunnel.yaml

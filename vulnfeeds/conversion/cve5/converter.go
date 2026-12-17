@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/osv.dev/vulnfeeds/conversion"
@@ -226,6 +227,36 @@ func ConvertAndExportCVEToOSV(cve models.CVE5, vulnSink io.Writer, metricsSink i
 	return metrics, nil
 }
 
+// ignoredURLs are generic landing/registry URLs that shouldn't be added as references on their own.
+var ignoredURLs = map[string]bool{
+	"bitbucket.org":                true,
+	"crates.io":                    true,
+	"github.com":                   true,
+	"gitlab.com":                   true,
+	"npmjs.com":                    true,
+	"nuget.org":                    true,
+	"packagist.org":                true,
+	"pkg.go.dev":                   true,
+	"pypi.org":                     true,
+	"registry.npmjs.org":           true,
+	"repo.hex.pm":                  true,
+	"repo.maven.apache.org":        true,
+	"repo.maven.apache.org/maven2": true,
+	"rubygems.org":                 true,
+	"wordpress.org/plugins":        true,
+	"wordpress.org/themes":         true,
+}
+
+func isIgnoredURL(u string) bool {
+	s := strings.ToLower(strings.TrimSpace(u))
+	s = strings.TrimPrefix(s, "https://")
+	s = strings.TrimPrefix(s, "http://")
+	s = strings.TrimPrefix(s, "www.")
+	s = strings.TrimRight(s, "/")
+
+	return ignoredURLs[s]
+}
+
 // identifyPossibleURLs extracts all URLs from a CVE object.
 // It searches for URLs in the CNA and ADP reference sections, as well as in
 // the 'collectionUrl' and 'repo' fields of the 'affected' entries.
@@ -247,16 +278,16 @@ func identifyPossibleURLs(cve models.CVE5) []models.Reference {
 		}
 	}
 
-	// Filter out empty URLs from CNA references if any
+	// Filter out empty or generic/unhelpful URLs (e.g. wordpress.org/plugins).
 	filteredRefs := make([]models.Reference, 0, len(refs))
 	for _, ref := range refs {
-		if ref.URL != "" {
-			filteredRefs = append(filteredRefs, ref)
+		if ref.URL == "" || isIgnoredURL(ref.URL) {
+			continue
 		}
+		filteredRefs = append(filteredRefs, ref)
 	}
-	refs = filteredRefs
 
-	return refs
+	return filteredRefs
 }
 
 func buildDBSpecific(cve models.CVE5, metrics *models.ConversionMetrics, sourceLink string) map[string]any {

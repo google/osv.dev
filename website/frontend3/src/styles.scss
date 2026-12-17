@@ -915,6 +915,10 @@ dl.vulnerability-details,
 
   dd {
     grid-column: 2;
+
+    >a {
+      overflow-wrap: anywhere;
+    }
   }
 
   dt.summary,
@@ -1170,6 +1174,37 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
 
   .events {
     gap: 4px;
+  }
+
+  .events-section {
+    >summary.events-header {
+      cursor: pointer;
+      padding: 8px 0;
+      font-family: $osv-heading-font-family;
+
+      &:hover {
+        text-decoration: underline;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $osv-accent-color;
+        outline-offset: 2px;
+      }
+    }
+
+    .events-show-less {
+      display: none;
+    }
+
+    &[open]>summary {
+      .events-show-more {
+        display: none;
+      }
+
+      .events-show-less {
+        display: inline;
+      }
+    }
   }
 
   .specific {
@@ -1536,7 +1571,8 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
   }
 
   .ecosystems-section {
-    $ecosystem-name-height: 30px;
+    // Tall enough for a name that wraps onto three lines.
+    $ecosystem-name-height: 60px;
     $ecosystem-count-wrapper-height: 210px;
     margin-left: 0;
     margin-right: 0;
@@ -1585,15 +1621,15 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
       display: grid;
       grid-template-rows: $ecosystem-name-height $ecosystem-count-wrapper-height;
       grid-column-gap: 4px;
-      // Indeterminate number of columns of minimum 80px width.
-      grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
-      // Force columns outside of available space to overflow.
-      // These do not use the value set in grid-template-columns, so set it.
+      // One column per ecosystem, laid out in a single row that scrolls
+      // sideways. Each column is as wide as the widest of: the 80px minimum,
+      // the longest word in the name, and the bubble (set inline as a
+      // min-width on the count wrapper).
       overflow-x: auto;
       overflow-y: hidden;
       /* Hide vertical scrollbar */
       grid-auto-flow: column;
-      grid-auto-columns: minmax(80px, 1fr);
+      grid-auto-columns: min-content;
       padding-bottom: 12px;
 
       /* Custom scrollbar styling */
@@ -1625,11 +1661,16 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
         top: $ecosystem-count-wrapper-height;
         height: $ecosystem-name-height;
         display: flex;
-        align-items: center;
+        // Top-align so a wrapped name grows downwards, away from the chart's
+        // bottom grid line.
+        align-items: flex-start;
         justify-content: center;
         text-align: center;
         font-family: $osv-heading-font-family;
-
+        box-sizing: border-box;
+        min-width: 80px;
+        padding-inline: 4px;
+        padding-top: 8px;
       }
 
       .ecosystem-count-wrapper {

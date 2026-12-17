@@ -52,6 +52,7 @@ func run() error {
 
 	datastoreID := envOrDefault("DATASTORE_DATABASE_ID", "")
 	vulnBucket := envOrDefault("OSV_VULNERABILITIES_BUCKET", "osv-test-vulnerabilities")
+	cveConversionBucket := os.Getenv("OSV_CVE_CONVERSION_BUCKET")
 	metricsPort := envOrDefault("METRICS_PORT", "9090")
 
 	if metricsPort != "" {
@@ -79,11 +80,19 @@ func run() error {
 		defer monitoringClient.Close()
 	}
 
+	var cveConversionStore clients.CloudStorage
+	if cveConversionBucket != "" {
+		cveConversionStore = clients.NewGCSClient(gcsClient, cveConversionBucket)
+	} else {
+		logger.InfoContext(ctx, "OSV_CVE_CONVERSION_BUCKET not set; CVE conversion metrics disabled")
+	}
+
 	collector := NewCollector(Stores{
-		SourceRepo:     osvdatastore.NewSourceRepositoryStore(dsClient),
-		JobData:        osvdatastore.NewJobDataStore(dsClient),
-		ImportFindings: osvdatastore.NewImportFindingsStore(dsClient, gcsClient, "", ""),
-		GCS:            clients.NewGCSClient(gcsClient, vulnBucket),
+		SourceRepo:          osvdatastore.NewSourceRepositoryStore(dsClient),
+		JobData:             osvdatastore.NewJobDataStore(dsClient),
+		ImportFindings:      osvdatastore.NewImportFindingsStore(dsClient, gcsClient, "", ""),
+		VulnBucket:          clients.NewGCSClient(gcsClient, vulnBucket),
+		CVEConversionBucket: cveConversionStore,
 	})
 
 	clusterLocation := getClusterLocation(ctx)
@@ -93,6 +102,8 @@ func run() error {
 		slog.String("project", project),
 		slog.String("cluster_location", clusterLocation),
 		slog.String("cluster_name", clusterName),
+		slog.String("vuln_bucket", vulnBucket),
+		slog.String("cve_conversion_bucket", cveConversionBucket),
 	)
 	collectAll(ctx, collector, monitoringClient, project, clusterLocation, clusterName)
 

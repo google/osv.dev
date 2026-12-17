@@ -4,7 +4,7 @@
   "results": [
     {
       "query": {
-        "package": { "name": "github.com/gogo/protobuf", "ecosystem": "Go" },
+        "package": {"name": "github.com/gogo/protobuf", "ecosystem": "Go"},
         "version": "1.3.1"
       },
       "vulns": [
@@ -12,15 +12,12 @@
           "id": "GHSA-c3h9-896r-86jm",
           "modified": "<RFC3339 date with the year 2026>"
         },
-        {
-          "id": "GO-2021-0053",
-          "modified": "<RFC3339 date with the year 2026>"
-        }
+        {"id": "GO-2021-0053", "modified": "<RFC3339 date with the year 2026>"}
       ]
     },
     {
       "query": {
-        "package": { "name": "github.com/ipfs/go-bitfield", "ecosystem": "Go" },
+        "package": {"name": "github.com/ipfs/go-bitfield", "ecosystem": "Go"},
         "version": "1.0.0"
       },
       "vulns": [
@@ -28,15 +25,12 @@
           "id": "GHSA-2h6c-j3gf-xp9r",
           "modified": "<RFC3339 date with the year 2023>"
         },
-        {
-          "id": "GO-2023-1558",
-          "modified": "<RFC3339 date with the year 2026>"
-        }
+        {"id": "GO-2023-1558", "modified": "<RFC3339 date with the year 2026>"}
       ]
     },
     {
       "query": {
-        "package": { "name": "golang.org/x/image", "ecosystem": "Go" },
+        "package": {"name": "golang.org/x/image", "ecosystem": "Go"},
         "version": "0.4.0"
       },
       "vulns": [
@@ -64,58 +58,19 @@
           "id": "GHSA-x92r-3vfx-4cv3",
           "modified": "<RFC3339 date with the year 2024>"
         },
-        {
-          "id": "GO-2023-1572",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2023-1989",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2023-1990",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2024-2937",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-4815",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-4961",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-4962",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-5031",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-5032",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-5061",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-5062",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-5066",
-          "modified": "<RFC3339 date with the year 2026>"
-        },
-        {
-          "id": "GO-2026-6222",
-          "modified": "<RFC3339 date with the year 2026>"
-        }
+        {"id": "GO-2023-1572", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2023-1989", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2023-1990", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2024-2937", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-4815", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-4961", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-4962", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-5031", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-5032", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-5061", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-5062", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-5066", "modified": "<RFC3339 date with the year 2026>"},
+        {"id": "GO-2026-6222", "modified": "<RFC3339 date with the year 2026>"}
       ]
     }
   ]
@@ -128,7 +83,7 @@
   "results": [
     {
       "query": {
-        "package": { "name": "github.com/gogo/protobuf", "ecosystem": "Go" },
+        "package": {"name": "github.com/gogo/protobuf", "ecosystem": "Go"},
         "version": "1.3.1"
       },
       "vulns": [
@@ -136,10 +91,7 @@
           "id": "GHSA-c3h9-896r-86jm",
           "modified": "<RFC3339 date with the year 2026>"
         },
-        {
-          "id": "GO-2021-0053",
-          "modified": "<RFC3339 date with the year 2026>"
-        }
+        {"id": "GO-2021-0053", "modified": "<RFC3339 date with the year 2026>"}
       ]
     }
   ]
@@ -152,7 +104,7 @@
   "results": [
     {
       "query": {
-        "package": { "name": "github.com/gogo/protobuf", "ecosystem": "Go" },
+        "package": {"name": "github.com/gogo/protobuf", "ecosystem": "Go"},
         "version": "1.3.1"
       },
       "vulns": [
@@ -160,10 +112,7 @@
           "id": "GHSA-c3h9-896r-86jm",
           "modified": "<RFC3339 date with the year 2026>"
         },
-        {
-          "id": "GO-2021-0053",
-          "modified": "<RFC3339 date with the year 2026>"
-        }
+        {"id": "GO-2021-0053", "modified": "<RFC3339 date with the year 2026>"}
       ]
     }
   ]

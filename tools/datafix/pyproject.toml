@@ -3,8 +3,8 @@ name = "datafix"
 requires-python = ">=3.13,<4.0"
 dependencies = [
     "google-cloud-ndb==2.7.1",
-    "google-cloud-storage==3.17.1",
-    "pyyaml==6.0.3",
+    "google-cloud-storage==3.17.2",
+    "pyyaml==6.0.4",
     "osv",
     "google-cloud-pubsub>=2.25.2", 
 ]

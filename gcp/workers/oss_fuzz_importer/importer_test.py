@@ -283,16 +283,15 @@ class ImporterTest(unittest.TestCase, tests.ExpectationTest(TEST_DATA_DIR)):
         [r.to_dict() for r in osv.ImportFinding.query()])
 
     self.assertEqual(
-        5,
+        3,
         len(logs.output),
         msg='Expected number of WARNING level (or higher) logs not found')
     self.assertEqual(
         "WARNING:root:Failed to validate loaded OSV entry: 'modified' is a required property",  # pylint: disable=line-too-long
         logs.output[0])
-    self.assertIn('WARNING:root:Invalid data:', logs.output[1])
     self.assertIn(
         "ERROR:root:Failed to parse 2021-111.yaml: 'modified' is a required property",  # pylint: disable=line-too-long
-        logs.output[2])
+        logs.output[1])
 
     mock_publish.assert_not_called()
     bucket = self.mock_storage_client().bucket(

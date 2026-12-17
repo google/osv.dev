@@ -28,6 +28,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -626,12 +627,34 @@ func ClassifyReferenceLink(link string, tag string) osvschema.Reference_Type {
 	return osvschema.Reference_WEB
 }
 
+// isValidID reports whether id uses only characters permitted by the OSV schema
+// (^[a-zA-Z0-9:_.-]+$) and is not a relative path segment ("." or "..").
+// See https://ossf.github.io/osv-schema/#character-set-constraints.
+func isValidID(id string) bool {
+	if id == "" || id == "." || id == ".." {
+		return false
+	}
+	for i := range len(id) {
+		c := id[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+			continue
+		case c == ':', c == '_', c == '.', c == '-':
+			continue
+		default:
+			return false
+		}
+	}
+
+	return true
+}
+
 // ExtractReferencedVulns extracts other vulnerability IDs from a CVE's references
 // to place them into the aliases and related fields.
 func ExtractReferencedVulns(id models.CVEID, cveID models.CVEID, references []models.Reference) ([]string, []string) {
 	var aliases []string
 	var related []string
-	if id != cveID {
+	if id != cveID && isValidID(string(cveID)) {
 		aliases = append(aliases, string(cveID))
 	}
 
@@ -650,7 +673,7 @@ func ExtractReferencedVulns(id models.CVEID, cveID models.CVEID, references []mo
 					if pathParts[len(pathParts)-2] == "advisories" {
 						a := pathParts[len(pathParts)-1]
 
-						if string(id) != a && strings.HasPrefix(a, "GHSA-") {
+						if string(id) != a && strings.HasPrefix(a, "GHSA-") && isValidID(a) {
 							GHSAs = append(GHSAs, a)
 						}
 					}
@@ -660,7 +683,7 @@ func ExtractReferencedVulns(id models.CVEID, cveID models.CVEID, references []mo
 					//Example: https://snyk.io/vuln/SNYK-PYTHON-TRYTOND-1730329
 					if pathParts[1] == "vuln" {
 						a := pathParts[len(pathParts)-1]
-						if string(id) != a && strings.HasPrefix(a, "SNYK-") {
+						if string(id) != a && strings.HasPrefix(a, "SNYK-") && isValidID(a) {
 							SNYKs = append(SNYKs, a)
 						}
 					}
@@ -704,30 +727,67 @@ func Unique[T comparable](s []T) []T {
 	return result
 }
 
+// scpGitURLRegex matches bare or scheme-prefixed SCP-style Git URLs, e.g.
+// "git@github.com:org/repo.git" or "git://git@gitlab.com:gitlab-org/gitlab.git".
+var scpGitURLRegex = regexp.MustCompile(`^(?i:(?:(?:git|ssh|git\+ssh)://)?git@)([a-zA-Z0-9.-]+):(.+)$`)
+
+func isValidReferenceURI(u string) bool {
+	parsed, err := url.Parse(u)
+	return err == nil && parsed.Scheme != "" && !strings.Contains(u, `\`)
+}
+
+// NormalizeReferenceURL trims whitespace, rewrites malformed or SCP-style Git
+// URLs (such as "git://git@gitlab.com:gitlab-org/gitlab.git") into valid HTTPS
+// URIs, and validates that the result conforms to the OSV schema URI format.
+// It returns ("", false) if the URL cannot be normalized into a valid URI.
+func NormalizeReferenceURL(rawURL string) (string, bool) {
+	u := strings.TrimSpace(rawURL)
+	if u == "" {
+		return "", false
+	}
+
+	if isValidReferenceURI(u) {
+		return u, true
+	}
+
+	m := scpGitURLRegex.FindStringSubmatch(u)
+	if m == nil {
+		return "", false
+	}
+	u = "https://" + m[1] + "/" + strings.TrimPrefix(m[2], "/")
+	if !isValidReferenceURI(u) {
+		return "", false
+	}
+
+	return u, true
+}
+
 // ClassifyReferences annotates reference links based on their tags or their shape.
 // References with the same URL are deduplicated, and only keep the RefType of the highest priority (see refTypePriority).
+// Malformed or SCP-style Git URLs are normalized to valid HTTPS URIs, and invalid URIs are skipped.
 func ClassifyReferences(refs []models.Reference) []*osvschema.Reference {
 	references := make([]*osvschema.Reference, 0, len(refs))
 	bestTypes := make(map[string]osvschema.Reference_Type)
 
 	for _, ref := range refs {
-		if ref.URL == "" {
+		normalizedURL, ok := NormalizeReferenceURL(ref.URL)
+		if !ok {
 			continue
 		}
 
 		if len(ref.Tags) > 0 {
 			for _, tag := range ref.Tags {
-				refType := ClassifyReferenceLink(ref.URL, tag)
-				bestType, ok := bestTypes[ref.URL]
+				refType := ClassifyReferenceLink(normalizedURL, tag)
+				bestType, ok := bestTypes[normalizedURL]
 				if !ok || refTypePriority[refType] > refTypePriority[bestType] {
-					bestTypes[ref.URL] = refType
+					bestTypes[normalizedURL] = refType
 				}
 			}
 		} else {
-			refType := ClassifyReferenceLink(ref.URL, "")
-			bestType, ok := bestTypes[ref.URL]
+			refType := ClassifyReferenceLink(normalizedURL, "")
+			bestType, ok := bestTypes[normalizedURL]
 			if !ok || refTypePriority[refType] > refTypePriority[bestType] {
-				bestTypes[ref.URL] = refType
+				bestTypes[normalizedURL] = refType
 			}
 		}
 	}

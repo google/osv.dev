@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 )
 
@@ -90,6 +91,7 @@ func TestIsRemoteHostError(t *testing.T) {
 		{errors.New("fatal: unable to access 'https://gitlab.example.com/repo': The requested URL returned error: 502"), true},
 		{errors.New("fatal: unable to access 'https://git.example.com/repo/': Could not connect to server"), true},
 		{errors.New("fatal: unable to access 'https://git.example.com/repo/': Connection reset by peer"), true},
+		{errors.New("fatal: unable to connect to codeaurora.org:\ncodeaurora.org[0: 199.204.44.194]: errno=Host is unreachable"), true},
 		{errors.New("fatal: early EOF\nfatal: fetch-pack: invalid index-pack output"), true},
 		{errors.New("fatal: unable to access 'https://github.com/repo': The requested URL returned error: 403"), false},
 		{nil, false},
@@ -127,6 +129,7 @@ func TestIsForbiddenError(t *testing.T) {
 	}{
 		{errors.New("fatal: unable to access 'https://github.com/example/repo/': The requested URL returned error: 403"), true},
 		{errors.New("remote: 403 Forbidden"), true},
+		{errors.New("fatal: remote error: access denied or repository not exported: ~mareko/libtxc_dxtn"), true},
 		{errors.New("fatal: unable to access 'https://gitlab.example.com/repo': The requested URL returned error: 429"), false},
 		{nil, false},
 	}
@@ -192,6 +195,26 @@ func TestIsFileNotFoundError(t *testing.T) {
 	for _, tt := range tests {
 		if result := isFileNotFoundError(tt.err); result != tt.expected {
 			t.Errorf("isFileNotFoundError(%v) = %v, expected %v", tt.err, result, tt.expected)
+		}
+	}
+}
+
+func TestErrorToHTTPStatusCode(t *testing.T) {
+	tests := []struct {
+		err      error
+		expected int
+	}{
+		{nil, http.StatusOK},
+		{errors.New("fatal: remote error: no such repository: /libksba.git"), http.StatusNotFound},
+		{errors.New("fatal: remote error: access denied or repository not exported: ~mareko/libtxc_dxtn"), http.StatusForbidden},
+		{errors.New("fatal: unable to connect to codeaurora.org:\ncodeaurora.org[0: 199.204.44.194]: errno=Host is unreachable"), http.StatusBadGateway},
+		{errors.New("fatal: unable to access 'https://gitlab.example.com/repo': The requested URL returned error: 429"), http.StatusTooManyRequests},
+		{errors.New("some unexpected internal error"), http.StatusInternalServerError},
+	}
+
+	for _, tt := range tests {
+		if result := errorToHTTPStatusCode(tt.err); result != tt.expected {
+			t.Errorf("errorToHTTPStatusCode(%v) = %d, expected %d", tt.err, result, tt.expected)
 		}
 	}
 }

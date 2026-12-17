@@ -48,6 +48,10 @@ func TestSyncRepoOnDiskAndLoadRepo(t *testing.T) {
 }
 
 func TestFetchRepo_SyncsTagsAndBranches(t *testing.T) {
+	origProtocols := gitAllowedProtocols
+	gitAllowedProtocols = "file"
+	t.Cleanup(func() { gitAllowedProtocols = origProtocols })
+
 	ctx := t.Context()
 	upstream := t.TempDir()
 	clone := filepath.Join(t.TempDir(), "clone")

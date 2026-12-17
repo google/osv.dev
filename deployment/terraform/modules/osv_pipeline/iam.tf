@@ -118,7 +118,8 @@ resource "google_secret_manager_secret_iam_member" "worker_postgres_secret_acces
   member    = "serviceAccount:${google_service_account.worker_sa.email}"
 }
 
-# Cloud SQL IAM authentication permissions for the Cloud Build deployment service account (goose migrations)
+# Cloud SQL IAM authentication permissions for the Cloud Build deployment service account
+# (retained alongside google_sql_user.deployment for backwards compatibility until removed).
 resource "google_project_iam_member" "deployment_cloudsql_roles" {
   for_each = var.deployment_service_account_email != "" ? toset([
     "roles/cloudsql.client",
@@ -130,12 +131,105 @@ resource "google_project_iam_member" "deployment_cloudsql_roles" {
   member  = "serviceAccount:${var.deployment_service_account_email}"
 }
 
-# GKE cluster-scoped RBAC and Cloud Deploy execution permissions for gke-workers
+# Dedicated service account for the osv-db-migrate Cloud Run Job (runs goose schema migrations over Private IP)
+resource "google_service_account" "migrator_sa" {
+  project      = var.project_id
+  account_id   = var.migrator_service_account_id
+  display_name = "OSV Database Migrations Service Account"
+}
+
+resource "google_project_iam_member" "migrator_cloudsql_roles" {
+  for_each = toset([
+    "roles/cloudsql.client",
+    "roles/cloudsql.instanceUser",
+  ])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.migrator_sa.email}"
+}
+
+resource "google_service_account_iam_member" "migrator_deployer_act_as" {
+  for_each = toset([
+    for email in var.migrator_deployer_service_account_emails : "serviceAccount:${email}"
+  ])
+
+  service_account_id = google_service_account.migrator_sa.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = each.value
+}
+
+# Allow Cloud Build's deployment SA to update and execute only the osv-db-migrate Cloud Run Job.
+resource "google_cloud_run_v2_job_iam_member" "deployment_goose_migrate_developer" {
+  count    = var.deployment_service_account_email != "" ? 1 : 0
+  project  = var.project_id
+  location = google_cloud_run_v2_job.goose_migrate.location
+  name     = google_cloud_run_v2_job.goose_migrate.name
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${var.deployment_service_account_email}"
+}
+
+# Dedicated least-privilege service account for the osv-sourcerepo-sync Cloud Run Job
+# (syncs SourceRepository config to PostgreSQL over Private IP and Datastore during transition).
+resource "google_service_account" "sourcerepo_sync_sa" {
+  project      = var.project_id
+  account_id   = var.sourcerepo_sync_service_account_id
+  display_name = "OSV SourceRepository Sync Service Account"
+}
+
+resource "google_project_iam_member" "sourcerepo_sync_cloudsql_roles" {
+  for_each = toset([
+    "roles/cloudsql.client",
+    "roles/cloudsql.instanceUser",
+  ])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.sourcerepo_sync_sa.email}"
+}
+
+resource "google_project_iam_member" "sourcerepo_sync_datastore_role" {
+  project = var.project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.sourcerepo_sync_sa.email}"
+
+  condition {
+    title       = "Database Isolation"
+    description = "Restricts sourcerepo-sync Datastore access to the project's Datastore database."
+    expression  = "resource.name == '${google_firestore_database.datastore.id}'"
+  }
+}
+
+resource "google_service_account_iam_member" "sourcerepo_sync_deployer_act_as" {
+  for_each = toset([
+    for email in var.sourcerepo_sync_deployer_service_account_emails : "serviceAccount:${email}"
+  ])
+
+  service_account_id = google_service_account.sourcerepo_sync_sa.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = each.value
+}
+
+# Allow Cloud Build's deployment SA to update and execute only the osv-sourcerepo-sync Cloud Run Job.
+resource "google_cloud_run_v2_job_iam_member" "deployment_sourcerepo_sync_developer" {
+  count    = var.deployment_service_account_email != "" ? 1 : 0
+  project  = var.project_id
+  location = google_cloud_run_v2_job.sourcerepo_sync.location
+  name     = google_cloud_run_v2_job.sourcerepo_sync.name
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${var.deployment_service_account_email}"
+}
+
+# GKE cluster-scoped RBAC and Cloud Deploy execution permissions for gke-workers,
+# plus project-level roles/run.viewer so CI/CD can poll Cloud Run operation status
+# (`run.operations.get`) during `gcloud run jobs update`/`execute --wait` in private-osv
+# (overlaps with roles/run.admin in modules/osv on oss-vdb/oss-vdb-test).
 resource "google_project_iam_member" "deployment_clouddeploy_roles" {
   for_each = var.deployment_service_account_email != "" ? toset([
     "roles/container.admin",
     "roles/clouddeploy.jobRunner",
     "roles/logging.logWriter",
+    "roles/run.viewer",
   ]) : toset([])
 
   project = var.project_id

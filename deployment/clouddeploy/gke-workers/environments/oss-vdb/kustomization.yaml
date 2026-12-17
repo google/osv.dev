@@ -1,5 +1,7 @@
 resources:
 - ../../base
+- service-accounts.yaml
+- monitoring
 patches:
 - path: workers.yaml
 - path: workers-cves.yaml
@@ -28,4 +30,6 @@ patches:
 - path: gitter.yaml
 - path: vanir-signatures.yaml
 - path: ubuntu-binary-mapper.yaml
+- path: pg-tunnel.yaml
+- path: pg-tunnel-read-pool.yaml
 

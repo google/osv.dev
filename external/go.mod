@@ -6,7 +6,7 @@ require (
 	github.com/aquasecurity/go-pep440-version v0.0.1
 	github.com/goccy/go-yaml v1.19.2
 	github.com/google/osv.dev/vulnfeeds v0.0.0-20260812014536-918f43604b8d
-	github.com/ossf/osv-schema/bindings/go v0.0.0-20261119032439-091feabc002e
+	github.com/ossf/osv-schema/bindings/go v0.0.0-20261202001121-e511d3e8f516
 	google.golang.org/protobuf v1.36.12
 )
 
@@ -75,8 +75,8 @@ require (
 	go.opentelemetry.io/otel/sdk v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.uber.org/atomic v1.11.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect

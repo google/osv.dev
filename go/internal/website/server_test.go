@@ -5,6 +5,7 @@ import (
 	"iter"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -793,18 +794,31 @@ func TestAuthEndpoints(t *testing.T) {
 			Auth: website.AuthConfig{
 				ClientID:     "test-client-id",
 				ClientSecret: "test-client-secret",
+				RedirectURL:  "https://test.osv.dev/auth/callback",
 			},
 		})
 		req := httptest.NewRequest(http.MethodGet, "/login", nil)
+		req.Host = "evil.example"
+		req.Header.Set("X-Forwarded-Proto", "http")
 		rec := httptest.NewRecorder()
 		srv.ServeHTTP(rec, req)
 
 		if rec.Code != http.StatusFound {
 			t.Errorf("expected status 302 Found, got %d", rec.Code)
 		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "private, no-store" {
+			t.Errorf("expected Cache-Control 'private, no-store', got %q", cc)
+		}
 		loc := rec.Header().Get("Location")
 		if !strings.HasPrefix(loc, "https://accounts.google.com/o/oauth2/auth") && !strings.HasPrefix(loc, "https://accounts.google.com/o/oauth2/v2/auth") {
 			t.Errorf("expected Location to start with Google auth URL, got %q", loc)
+		}
+		parsedLoc, err := url.Parse(loc)
+		if err != nil {
+			t.Fatalf("failed to parse Location %q: %v", loc, err)
+		}
+		if got := parsedLoc.Query().Get("redirect_uri"); got != "https://test.osv.dev/auth/callback" {
+			t.Errorf("expected pinned redirect_uri, got %q", got)
 		}
 		cookies := rec.Result().Cookies()
 		var stateCookie *http.Cookie
@@ -917,6 +931,9 @@ func TestTriageEndpoints(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("expected status 200 OK with valid cookie, got %d", rec.Code)
 		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "private, no-store" {
+			t.Errorf("expected Cache-Control 'private, no-store', got %q", cc)
+		}
 	})
 
 	t.Run("GET /triage with invalid session cookie redirects to /login", func(t *testing.T) {
@@ -973,6 +990,9 @@ func TestTriageEndpoints(t *testing.T) {
 
 		if rec.Code != http.StatusOK {
 			t.Errorf("expected status 200 OK, got %d", rec.Code)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "private, no-store" {
+			t.Errorf("expected Cache-Control 'private, no-store', got %q", cc)
 		}
 		if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 			t.Errorf("expected Content-Type application/json, got %q", ct)

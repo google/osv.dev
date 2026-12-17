@@ -36,6 +36,8 @@ spec:
             secretKeyRef:
               name: google-oauth-client-secret
               key: 'latest'
+        - name: GOOGLE_OAUTH_REDIRECT_URL
+          value: 'https://test.osv.dev/auth/callback'
         - name: SESSION_SECRET_KEY
           valueFrom:
             secretKeyRef:

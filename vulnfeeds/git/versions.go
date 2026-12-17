@@ -16,8 +16,10 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -33,9 +35,10 @@ import (
 var (
 	versionRangeRegex = regexp.MustCompile(`^(>=|<=|~|\^|>|<|=)\s*([0-9a-zA-Z\.\-]+)(?:,\s*(>=|<=|~|\^|>|<|=)\s*([0-9a-zA-Z\.\-]+))?$`) // Used to parse version strings from the GitHub CNA.
 	// Keep in sync with the intent of https://github.com/google/osv.dev/blob/26050deb42785bc5a4dc7d802eac8e7f95135509/osv/bug.py#L31
-	validVersion     = regexp.MustCompile(`(?i)(\d+|(?:rc|alpha|beta|preview)\d*)`)
-	validVersionText = regexp.MustCompile(`(?i)(?:rc|alpha|beta|preview)\d*`)
-	BackoffBaseDelay = 1 * time.Second
+	validVersion                   = regexp.MustCompile(`(?i)(\d+|(?:rc|alpha|beta|preview)\d*)`)
+	validVersionText               = regexp.MustCompile(`(?i)(?:rc|alpha|beta|preview)\d*`)
+	BackoffBaseDelay               = 1 * time.Second
+	canonicalLinkTransientErrorTTL = 5 * time.Minute
 )
 
 // findFuzzyCommit takes an already normalized version and the mapping of repo tags to
@@ -47,7 +50,9 @@ func findFuzzyCommit(normalizedVersion string, normalizedTags map[string]Normali
 
 	for k, v := range normalizedTags {
 		// "1-8-0-RC0" (normalized from "1.8.0-RC0") shouldn't be considered a fuzzy match for "1-8-0" (normalized from "1.8.0")
-		if v.MatchesVersionText == normalizedVersionMatchesText && strings.HasPrefix(k, normalizedVersion) {
+		// Only extend the version by whole components: "1-2" may match "1-2-0", but not "1-20-0".
+		rest, isPrefix := strings.CutPrefix(k, normalizedVersion)
+		if v.MatchesVersionText == normalizedVersionMatchesText && isPrefix && (rest == "" || rest[0] == '-') {
 			candidateTags = append(candidateTags, k)
 		}
 	}
@@ -128,10 +133,15 @@ func NormalizeVersion(version string) (normalizedVersion string, e error) {
 	if components == nil {
 		return "", fmt.Errorf("%q is not a supported version", version)
 	}
-	// If the very first component happens to accidentally match the strings we support, remove it.
-	// This is necessary because of the lack of negative lookbehind assertion support in RE2.
-	if validVersionText.MatchString(components[0]) {
+	// Leading components that happen to match the strings we support (e.g. "rc" in "source") are not
+	// part of the version, so remove them. This is necessary because of the lack of negative lookbehind
+	// assertion support in RE2.
+	for len(components) > 0 && validVersionText.MatchString(components[0]) {
 		components = slices.Delete(components, 0, 1)
+	}
+	// A version made only of pre-release labels (e.g. "rc1") has nothing left to compare.
+	if len(components) == 0 {
+		return "", fmt.Errorf("%q has no version number", version)
 	}
 	normalizedVersion = strings.Join(components, "-")
 
@@ -247,14 +257,36 @@ func ValidateAndCanonicalizeLink(link string, httpClient *http.Client) (canonica
 	return canonicalLink, nil
 }
 
+func isTransientCanonicalLinkError(err error) bool {
+	if IsRateLimit(err) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
 func FindCanonicalLink(link string, httpClient *http.Client, cache RepoTagsCache) (canonicalLink string, err error) {
 	if cache != nil {
 		if canonicalLink, ok := cache.GetCanonicalLink(link); ok {
 			return canonicalLink, nil
 		}
+		if errCache, ok := cache.(canonicalLinkErrorCache); ok {
+			if cachedErr := errCache.GetCanonicalLinkError(link); cachedErr != nil {
+				return link, cachedErr
+			}
+		}
 	}
 	canonicalLink, err = ValidateAndCanonicalizeLink(link, httpClient)
 	if err != nil {
+		if errCache, ok := cache.(canonicalLinkErrorCache); ok {
+			var ttl time.Duration
+			if isTransientCanonicalLinkError(err) {
+				ttl = canonicalLinkTransientErrorTTL
+			}
+			errCache.SetCanonicalLinkError(link, err, ttl)
+		}
+
 		return link, err
 	}
 	if cache != nil {

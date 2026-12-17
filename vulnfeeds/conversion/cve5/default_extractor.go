@@ -71,6 +71,9 @@ func (d *DefaultVersionExtractor) ExtractVersions(cve models.CVE5, v *vulns.Vuln
 			gotVersions = true
 			metrics.SetOutcome(models.Successful)
 		}
+		if metrics.Outcome == models.Error {
+			return
+		}
 	}
 
 	addUnresolvedRanges := func(unRanges []models.RangeWithMetadata) {
@@ -110,6 +113,9 @@ func (d *DefaultVersionExtractor) ExtractVersions(cve models.CVE5, v *vulns.Vuln
 			if processRanges(versionRanges) {
 				gotVersions = true
 			}
+			if metrics.Outcome == models.Error {
+				return
+			}
 		}
 	}
 
@@ -122,6 +128,9 @@ func (d *DefaultVersionExtractor) ExtractVersions(cve models.CVE5, v *vulns.Vuln
 		if len(textRanges) != 0 {
 			if processRanges(textRanges) {
 				gotVersions = true
+			}
+			if metrics.Outcome == models.Error {
+				return
 			}
 		}
 	}
@@ -136,6 +145,10 @@ func (d *DefaultVersionExtractor) ExtractVersions(cve models.CVE5, v *vulns.Vuln
 		extractedCommits, err := c.ExtractCommitsFromRefs(refs, httpClient, cache)
 		if err != nil {
 			metrics.AddNotef("Failed to extract commits from refs: %v", err)
+			if git.IsRateLimit(err) {
+				metrics.SetError(err)
+				return
+			}
 		}
 		if len(extractedCommits) > 0 {
 			commits = extractedCommits
@@ -149,10 +162,17 @@ func (d *DefaultVersionExtractor) ExtractVersions(cve models.CVE5, v *vulns.Vuln
 		}
 	}
 
-	references := identifyPossibleURLs(cve)
-	commits, err := c.ExtractCommitsFromRefs(references, httpClient, cache)
-	if err != nil {
-		metrics.AddNotef("Failed to extract commits from references: %v", err)
+	if httpClient != nil {
+		references := identifyPossibleURLs(cve)
+		var err error
+		commits, err = c.ExtractCommitsFromRefs(references, httpClient, cache)
+		if err != nil {
+			metrics.AddNotef("Failed to extract commits from references: %v", err)
+			if git.IsRateLimit(err) {
+				metrics.SetError(err)
+				return
+			}
+		}
 	}
 
 	keys := slices.Collect(maps.Keys(successfulRepos))

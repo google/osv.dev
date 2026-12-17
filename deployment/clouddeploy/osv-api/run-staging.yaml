@@ -28,7 +28,7 @@ spec:
         - name: OSV_NORMALIZE_MATCH_NAMES
           value: "true"
         - name: POSTGRES_SHADOW_RATE
-          value: "0.0"
+          value: "1.0"
         - name: POSTGRES_HOST
           value: "172.24.1.6"
         - name: POSTGRES_PORT
@@ -60,4 +60,4 @@ spec:
           failureThreshold: 3
           periodSeconds: 10
       timeoutSeconds: 60
-      containerConcurrency: 5 # from-param: ${containerConcurrency}
+      containerConcurrency: 10 # from-param: ${containerConcurrency}

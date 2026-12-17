@@ -1,6 +1,7 @@
 package purl
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/ossf/osv-schema/bindings/go/osvconstants"
@@ -68,16 +69,42 @@ func debianParser(purl packageurl.PackageURL) (string, string, error) {
 
 	for _, q := range purl.Qualifiers {
 		if q.Key == "distro" {
-			distroVal := strings.ToLower(q.Value)
-			// Lenient mapping: check if it's a codename
-			if version, ok := debianVersions[distroVal]; ok {
-				ecosystem = "Debian:" + version
-			} else {
-				// Or if it's already a version number (e.g., distro=11)
-				ecosystem = "Debian:" + distroVal
-			}
+			ecosystem = "Debian:" + debianReleaseFromDistro(q.Value)
 		}
 	}
 
 	return purl.Name, ecosystem, nil
+}
+
+// debianReleaseFromDistro leniently maps a PURL distro qualifier value to the
+// Debian release used in the OSV ecosystem (e.g. "11" for "Debian:11").
+// Accepted forms include codenames ("bullseye"), release numbers ("11"),
+// point releases of Debian 7 and later ("11.6") and the "debian-" prefixed
+// forms emitted by SBOM tools such as Syft and Trivy ("debian-11",
+// "debian-11.6"). Any other value is returned unchanged (after lowercasing and
+// prefix stripping).
+func debianReleaseFromDistro(distro string) string {
+	distroVal := strings.TrimPrefix(strings.ToLower(distro), "debian-")
+
+	// Codename, e.g. distro=bullseye.
+	if version, ok := debianVersions[distroVal]; ok {
+		return version
+	}
+	// Known release number, e.g. distro=11 (or distro=3.1 for older releases).
+	if _, ok := debianCodenames[distroVal]; ok {
+		return distroVal
+	}
+	// Point release, e.g. distro=11.6 -> 11. Only Debian 7 and later use
+	// MAJOR.MINOR for point releases; before that, values such as 4.0 or 3.1
+	// name a release themselves and are passed through unchanged.
+	if major, _, found := strings.Cut(distroVal, "."); found {
+		if n, err := strconv.Atoi(major); err == nil && n >= 7 {
+			if _, ok := debianCodenames[major]; ok {
+				return major
+			}
+		}
+	}
+
+	// Fallback to using the value directly.
+	return distroVal
 }

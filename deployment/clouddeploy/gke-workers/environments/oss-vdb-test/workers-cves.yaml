@@ -5,6 +5,7 @@ metadata:
 spec:
   template:
     spec:
+      serviceAccountName: osv-worker
       containers:
       - name: workers-cves
         env:
@@ -12,3 +13,5 @@ spec:
             value: oss-vdb-test
           - name: OSV_VULNERABILITIES_BUCKET
             value: osv-test-vulnerabilities
+          - name: POSTGRES_HOST
+            value: "172.24.1.3"

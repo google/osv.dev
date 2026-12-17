@@ -53,8 +53,8 @@ type ImportFindingsStore interface {
 	// UploadResult uploads the JSON results for a given source to GCS.
 	UploadResult(ctx context.Context, source string, data []byte) error
 
-	// ListResultSources lists all sources that have linter results in the GCS bucket.
-	ListResultSources(ctx context.Context) ([]string, error)
+	// ListResultSources lists all linter result objects in the GCS bucket mapped to their CRC32C checksums.
+	ListResultSources(ctx context.Context) (map[string]uint32, error)
 
 	// DeleteResult deletes the linter results for a given source in the GCS bucket.
 	DeleteResult(ctx context.Context, source string) error
@@ -99,7 +99,7 @@ func (UnimplementedImportFindingsStore) UploadResult(_ context.Context, _ string
 	panic("not implemented")
 }
 
-func (UnimplementedImportFindingsStore) ListResultSources(_ context.Context) ([]string, error) {
+func (UnimplementedImportFindingsStore) ListResultSources(_ context.Context) (map[string]uint32, error) {
 	panic("not implemented")
 }
 

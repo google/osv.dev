@@ -55,6 +55,74 @@ func (s *SourceRepositoryStore) Update(ctx context.Context, name string, repo *m
 	return nil
 }
 
+// UpsertConfig creates or updates the declarative configuration for a source
+// repository in Datastore while preserving any existing runtime sync state
+// (last_synced_hash, last_update_date, rest_http_last_modified,
+// ignore_last_import_time, ignore_deletion_threshold) when the repository type
+// is unchanged. Changing the repository type resets those fields so the new
+// source starts fresh.
+func (s *SourceRepositoryStore) UpsertConfig(ctx context.Context, repo *models.SourceRepository) error {
+	if repo == nil {
+		return errors.New("source repository must not be nil")
+	}
+	if repo.Name == "" {
+		return errors.New("source repository name must not be empty")
+	}
+	if repo.Name == "oss-fuzz" {
+		return errors.New("oss-fuzz repository should not be modified in go")
+	}
+
+	key := datastore.NameKey("SourceRepository", repo.Name, nil)
+	_, err := s.client.RunInTransaction(ctx, func(tx *datastore.Transaction) error {
+		sr := newSourceRepositoryFromModel(repo)
+		// Declarative config upserts must never overwrite or seed runtime sync state.
+		sr.LastSyncedHash = ""
+		sr.LastUpdateDate = nil
+		sr.RESTHTTPLastModified = nil
+		sr.IgnoreLastImportTime = false
+		sr.IgnoreDeletionThreshold = false
+
+		var existing SourceRepository
+		if err := tx.Get(key, &existing); err != nil {
+			if !errors.Is(err, datastore.ErrNoSuchEntity) {
+				return fmt.Errorf("failed to get existing source repository: %w", err)
+			}
+		} else if existing.Type == sr.Type {
+			sr.LastSyncedHash = existing.LastSyncedHash
+			sr.LastUpdateDate = existing.LastUpdateDate
+			sr.RESTHTTPLastModified = existing.RESTHTTPLastModified
+			sr.IgnoreLastImportTime = existing.IgnoreLastImportTime
+			sr.IgnoreDeletionThreshold = existing.IgnoreDeletionThreshold
+		}
+		if _, err := tx.Put(key, sr); err != nil {
+			return fmt.Errorf("failed to put source repository: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to upsert source repository config %q: %w", repo.Name, err)
+	}
+
+	return nil
+}
+
+// Delete removes a source repository from Datastore.
+func (s *SourceRepositoryStore) Delete(ctx context.Context, name string) error {
+	if name == "" {
+		return errors.New("source repository name must not be empty")
+	}
+	if name == "oss-fuzz" {
+		return errors.New("oss-fuzz repository should not be deleted in go")
+	}
+	key := datastore.NameKey("SourceRepository", name, nil)
+	if err := s.client.Delete(ctx, key); err != nil {
+		return fmt.Errorf("failed to delete source repository %q: %w", name, err)
+	}
+
+	return nil
+}
+
 func (s *SourceRepositoryStore) All(ctx context.Context) iter.Seq2[*models.SourceRepository, error] {
 	return func(yield func(*models.SourceRepository, error) bool) {
 		q := datastore.NewQuery("SourceRepository")

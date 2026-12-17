@@ -48,7 +48,7 @@ steps:
   id: 'sourcerepo-sync-tests'
   dir: 'tools/sourcerepo-sync'
   args: ['bash', '-ex', 'run_tests.sh']
-  waitFor: ['init', 'sync']
+  waitFor: ['init']
 
 timeout: 7200s
 options:

@@ -80,6 +80,7 @@ jobs:
               - 'source.yaml'
               - 'source_test.yaml'
               - 'tools/sourcerepo-sync/**'
+              - 'go/cmd/tools/sourcerepo-sync/**'
               - '.github/workflows/tests.yml'
 
   go-tests:
@@ -225,18 +226,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          python-version: '3.13'
-      - name: Install poetry
-        run: pip install poetry==2.3.3
-      - name: Set up poetry
-        run: poetry sync
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
       - name: Run sourcerepo-sync tests
         working-directory: tools/sourcerepo-sync
-        env:
-          CLOUDBUILD: "1"
         run: bash -ex ./run_tests.sh
 
   tests-pass:

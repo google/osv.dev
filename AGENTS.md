@@ -73,7 +73,7 @@ These models are primarily defined in Go ([`go/internal/database/datastore/model
    * **Note**: Defined in Go ([`go/internal/database/datastore/ubuntu_package_mapping.go`](go/internal/database/datastore/ubuntu_package_mapping.go)) and populated by `ubuntubinarymapper`.
 
 ### Other Entities You Will Encounter
-- **`SourceRepository`**: Configuration for each vulnerability data source (Git, REST, or GCS bucket), read by the importer. Managed as config-as-code in [`source.yaml`](source.yaml) / [`source_test.yaml`](source_test.yaml) and synced to Datastore on merge (see [`tools/sourcerepo-sync/`](tools/sourcerepo-sync/README.md)). Do not edit these entities by hand.
+- **`SourceRepository`**: Configuration for each vulnerability data source (Git, REST, or GCS bucket), read by the importer. Managed as config-as-code in [`source.yaml`](source.yaml) / [`source_test.yaml`](source_test.yaml) and dual-synced to Datastore and PostgreSQL (`source_repositories`) on merge via the `osv-sourcerepo-sync` Cloud Run Job (see [`go/cmd/tools/sourcerepo-sync/`](go/cmd/tools/sourcerepo-sync/README.md) and [`tools/sourcerepo-sync/`](tools/sourcerepo-sync/README.md)). Do not edit these entities by hand.
 - **`RepoAllowList`**: Per-Git-repository overrides for commit enumeration (e.g. consider all branches, cherry-pick handling). Managed in `go/cmd/tools/repo-allowlist-sync/repo_allowlist.yaml` / `repo_allowlist_test.yaml` and synced to Datastore on merge.
 - **`ImportFinding`**: Import/lint problems found for a record, served by `GET /v1experimental/importfindings/{source}`.
 - **`JobData`**: Checkpoints and state for cron jobs (e.g. last run times).
@@ -341,12 +341,13 @@ All Go microservices are compiled using a single, unified multi-target Dockerfil
    - Run as a cron job (`go/cmd/ubuntubinarymapper/`).
    - Reads `Ubuntu/modified_id.csv` from the exported GCS bucket (`gs://osv-vulnerabilities`) with a 1-hour lookback window, downloads modified Ubuntu vulnerability records (via `Ubuntu/all.zip` or individual `Ubuntu/<id>.json` files), extracts binary-to-source package name mappings from `ecosystem_specific`, and persists them to Datastore (`UbuntuPackageMapping`) alongside a `JobData` execution checkpoint (or to a local JSON file via `-output-json`).
 
-15. **`tools/` (`reimport-tui`, `repo-allowlist-sync`)**:
+16. **`tools/` (`reimport-tui`, `repo-allowlist-sync`, `sourcerepo-sync`)**:
    - Developer and operator CLI/TUI utilities under `go/cmd/tools/` that share the main `go/go.mod` module.
    - `reimport-tui`: Interactive TUI tool to trigger reimports for selected `SourceRepository` entities in Datastore (`make reimport-tui`). See its [README](go/cmd/tools/reimport-tui/README.md).
    - `repo-allowlist-sync`: Synchronizes the repository allowlist YAML files (`repo_allowlist.yaml` for prod, `repo_allowlist_test.yaml` for staging) to `RepoAllowList` entities in Datastore. Runs automatically via Cloud Build when those files change on `master`, so changing per-repo Git enumeration behavior is normally just a YAML PR. See its [README](go/cmd/tools/repo-allowlist-sync/README.md).
+   - `sourcerepo-sync`: Validates and dual-syncs [`source.yaml`](source.yaml) / [`source_test.yaml`](source_test.yaml) to Cloud Datastore and PostgreSQL (`source_repositories`) via the private `osv-sourcerepo-sync` Cloud Run Job (triggered by [`tools/sourcerepo-sync/source_build.yaml`](tools/sourcerepo-sync/source_build.yaml) on pushes to `master`), preserving live importer sync state and the legacy Datastore `oss-fuzz` entity. See its [README](go/cmd/tools/sourcerepo-sync/README.md).
 
-15. **Other jobs and utilities**:
+17. **Other jobs and utilities**:
    - `osv-linter-worker`: Runs the OSV linter over the exported data, applies provider-specific suppressions (`go/internal/linter/suppressions.yaml`), and writes findings to GCS (`Suppressed: true` retained for UI inspection) and Datastore (`ImportFinding`, excluding suppressed findings).
    - `generatesitemap`: Generates the website sitemaps from exported vulnerability data.
    - `recordchecker`: Checks that every `Vulnerability` in Datastore has an up-to-date GCS record.
@@ -447,7 +448,7 @@ Before working on one of these tasks, read the linked documentation:
 | Task | Documentation |
 |---|---|
 | Understanding the overall architecture | [`docs/contributing/architecture.md`](docs/contributing/architecture.md) |
-| Onboarding a new data source (including licensing requirements) | [`docs/new_source.md`](docs/new_source.md), [`docs/data.md`](docs/data.md), [`source.yaml`](source.yaml) / [`source_test.yaml`](source_test.yaml), [`tools/sourcerepo-sync/README.md`](tools/sourcerepo-sync/README.md) |
+| Onboarding a new data source (including licensing requirements) | [`docs/new_source.md`](docs/new_source.md), [`docs/data.md`](docs/data.md), [`source.yaml`](source.yaml) / [`source_test.yaml`](source_test.yaml), [`go/cmd/tools/sourcerepo-sync/README.md`](go/cmd/tools/sourcerepo-sync/README.md) |
 | Adding or changing an ecosystem (version logic, PURLs) | [`go/osv/ecosystem/README.md`](go/osv/ecosystem/README.md), [`docs/new_source.md`](docs/new_source.md) |
 | REST-based data source contract | [`docs/rest-api.md`](docs/rest-api.md) |
 | Record quality / linter rules | [`docs/data_quality.md`](docs/data_quality.md) |

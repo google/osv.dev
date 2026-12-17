@@ -13,9 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Install dependencies only if not running in Cloud Build
-if [ -z "$CLOUDBUILD" ]; then
-  poetry sync
-fi
-poetry run python source_sync.py --kind SourceRepository --project oss-vdb --file ../../source.yaml --verbose --validate
-poetry run python source_sync.py --kind SourceRepository --project oss-vdb-test --file ../../source_test.yaml --verbose --validate
+cd ../../go
+go run ./cmd/tools/sourcerepo-sync --file=../source.yaml --validate --verbose
+go run ./cmd/tools/sourcerepo-sync --file=../source_test.yaml --validate --verbose

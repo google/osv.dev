@@ -22,10 +22,11 @@
 #   cd go
 #   docker build -t osv/importer --target importer --build-context bindings=../bindings -f Dockerfile .
 #   docker build -t osv/website --target website --build-context bindings=../bindings --build-context website-dist=../website/dist --build-context docs=../docs -f Dockerfile .
+#   docker build -t osv/sourcerepo-sync --target sourcerepo-sync --build-context bindings=../bindings --build-context repo-root=.. -f Dockerfile .
 # 
 # Select which service to build using the --target flag (e.g. importer, worker, exporter, exporter-deleter,
 # relations, recordchecker, generatesitemap, custommetrics, gitter, first_package_finder,
-# api, recoverer, vanir-signatures, vanir-sandbox, ubuntubinarymapper, staging-api-test, website, osv-linter).
+# api, recoverer, vanir-signatures, vanir-sandbox, ubuntubinarymapper, staging-api-test, website, osv-linter, sourcerepo-sync).
 # ====================================================================================
 
 # ========================================================
@@ -305,3 +306,16 @@ COPY --from=osv-linter-cli-build /app/osv-linter /usr/local/bin/osv-linter
 COPY --from=osv-linter-worker-build /app/osv-linter-worker /usr/local/bin/osv-linter-worker
 WORKDIR /linter
 ENTRYPOINT ["/usr/local/bin/osv-linter-worker"]
+
+# ========================================================
+# Target: Source Repository Sync
+# ========================================================
+FROM builder AS sourcerepo-sync-build
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -o /app/sourcerepo-sync ./cmd/tools/sourcerepo-sync/
+
+FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 AS sourcerepo-sync
+COPY --from=sourcerepo-sync-build /app/sourcerepo-sync /
+COPY --from=repo-root source.yaml source_test.yaml /
+ENTRYPOINT ["/sourcerepo-sync"]

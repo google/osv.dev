@@ -157,6 +157,10 @@ func openPostgresPool(ctx context.Context, iamAuth bool) (*pgxpool.Pool, error) 
 		return nil, fmt.Errorf("reading PostgreSQL config from env: %w", err)
 	}
 	if iamAuth && cfg.Password == "" {
+		switch cfg.SSLMode {
+		case "disable", "allow", "prefer":
+			return nil, fmt.Errorf("POSTGRES_SSLMODE=%q is not allowed with --postgres-iam-auth; use require, verify-ca, or verify-full", cfg.SSLMode)
+		}
 		ts, err := google.DefaultTokenSource(ctx, cloudSQLIAMLoginScope)
 		if err != nil {
 			return nil, fmt.Errorf("creating Google ADC token source for Cloud SQL IAM auth: %w", err)

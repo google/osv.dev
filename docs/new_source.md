@@ -66,7 +66,6 @@ Advanced and optional fields
   # Optional
   repo_branch: # Optional branch for repo
   key_path: # Key path within each file to store the vulnerability
-  work_pool: # Default worker pool for items from this source (if empty, default pool is used)
   
   # Default Advanced values
   ignore_git: False # If true, don't analyze any Git ranges.
@@ -97,7 +96,6 @@ Advanced and optional fields
   versions_from_repo: False # Whether to populate "affected[].versions" from Git ranges.
   strict_validation: False # Apply strict validation (JSON Schema + linter checks) to this source.
   archived: False # Whether this source is archived and should no longer be imported.
-  work_pool: # Default worker pool for items from this source (if empty, default pool is used)
 ```
 
 ### GCS
@@ -122,7 +120,6 @@ Advanced and optional fields
   versions_from_repo: False # Whether to populate "affected[].versions" from Git ranges.
   strict_validation: False # Apply strict validation (JSON Schema + linter checks) to this source.
   archived: False # Whether this source is archived and should no longer be imported.
-  work_pool: # Default worker pool for items from this source (if empty, default pool is used)
 ```
 
 ### `human_link` templates

@@ -41,8 +41,10 @@ func parseHumanLink(tmplStr string) (*template.Template, error) {
 	return template.New("human_link").Funcs(humanLinkFuncs).Parse(tmplStr)
 }
 
-// ValidateHumanLink checks that tmplStr is a valid Go text/template using the
-// supported human_link template functions.
+// ValidateHumanLink checks that tmplStr parses as a Go text/template using the
+// supported human_link template functions. It validates syntax and function names
+// only; runtime errors such as misspelled struct fields or wrong argument counts
+// are not caught until RenderHumanLink executes the template.
 func ValidateHumanLink(tmplStr string) error {
 	if tmplStr == "" {
 		return nil

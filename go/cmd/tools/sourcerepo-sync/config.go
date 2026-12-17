@@ -125,10 +125,13 @@ func parseYAMLEntries(data []byte, collectAllErrors bool) ([]*models.SourceRepos
 	var rawEntries []rawYAMLEntry
 	if err := yaml.Load(data, &rawEntries, yaml.WithKnownFields()); err != nil {
 		if strings.Contains(err.Error(), "no documents in stream") {
-			return nil, nil
+			return nil, errors.New("YAML file is empty; expected at least one source repository")
 		}
 
 		return nil, fmt.Errorf("failed parsing YAML: %w", err)
+	}
+	if len(rawEntries) == 0 {
+		return nil, errors.New("YAML file contains no source repositories; expected at least one")
 	}
 
 	seenNames := make(map[string]int, len(rawEntries))
@@ -232,6 +235,14 @@ func validateRawEntry(entryNum int, raw rawYAMLEntry, seenNames map[string]int) 
 
 	if slices.Contains(raw.AcceptedEcosystems, "") {
 		return fmt.Errorf("entry %d (%q): accepted_ecosystems contains empty value", entryNum, name)
+	}
+
+	// Keep in sync with pubsub_subscription_default_work_pool_name and extra_work_pools
+	// in deployment/terraform/ (Pub/Sub subscriptions filter strictly on attributes.work_pool).
+	switch raw.WorkPool {
+	case "", "default", "cves", "reimport":
+	default:
+		return fmt.Errorf("entry %d (%q): unknown work_pool %q (want empty, 'default', 'cves', or 'reimport')", entryNum, name, raw.WorkPool)
 	}
 
 	return nil

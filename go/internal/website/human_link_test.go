@@ -97,3 +97,26 @@ func TestRenderHumanLink(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateHumanLink(t *testing.T) {
+	tests := []struct {
+		name    string
+		tmpl    string
+		wantErr bool
+	}{
+		{name: "empty", tmpl: ""},
+		{name: "static", tmpl: "https://example.com/advisories/"},
+		{name: "supported funcs", tmpl: `https://example.com/{{ .ID | field ":" 0 | replace "A" "B" | lower }}`},
+		{name: "unknown func", tmpl: `https://example.com/{{ .ID | bogus }}`, wantErr: true},
+		{name: "unclosed action", tmpl: `https://example.com/{{ .ID`, wantErr: true},
+		{name: "jinja syntax", tmpl: `https://example.com/{{ BUG_ID | replace("A", "B") }}`, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := ValidateHumanLink(tt.tmpl); (err != nil) != tt.wantErr {
+				t.Errorf("ValidateHumanLink(%q) error = %v, wantErr %v", tt.tmpl, err, tt.wantErr)
+			}
+		})
+	}
+}

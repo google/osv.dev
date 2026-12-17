@@ -452,7 +452,6 @@
   # deliberately HTTPS due to lack of SSH credentials in Staging.
   repo_url: 'https://github.com/google/oss-fuzz-vulns.git'
   detect_cherrypicks: True
-  consider_all_branches: True
   extension: '.yaml'
   db_prefix: ['OSV-']
   accepted_ecosystems: ['OSS-Fuzz']

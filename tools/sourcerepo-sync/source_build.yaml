@@ -12,9 +12,36 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 steps:
+  # Poll currently-running Cloud Builds until this is the earliest-started build from this tag
+  # (matching deployment/build-and-stage.yaml) so rapid merges don't overwrite :latest or race
+  # gcloud run jobs update out of order.
+  - name: 'gcr.io/cloud-builders/gcloud'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        read current_build <<< $(gcloud builds list --region=us-west1 --filter=tags="sync-source-repo" --format="value(id)" --sort-by=create_time --ongoing)
+        if [[ -z "${current_build}" ]]; then
+          echo "Could not find any matching builds."
+          exit 1
+        fi
+        while [[ "${current_build}" != "${BUILD_ID}" ]]; do
+          echo "Waiting for build ${current_build}"
+          sleep 30
+          read current_build <<< $(gcloud builds list --region=us-west1 --filter=tags="sync-source-repo" --format="value(id)" --sort-by=create_time --ongoing)
+          if [[ -z "${current_build}" ]]; then
+            echo "Could not find any matching builds."
+            exit 1
+          fi
+        done
+        echo "Finished waiting for other builds."
+    id: 'cloud-build-queue'
+    waitFor: ['-']
+
   - name: 'gcr.io/cloud-builders/docker'
     args: ['buildx', 'create', '--name', 'osv-builder', '--use', '--bootstrap', '--driver-opt', 'network=host']
     id: 'setup-buildx'
+    waitFor: ['-']
     volumes:
       - name: 'docker-config'
         path: '/root/.docker'
@@ -52,7 +79,7 @@ steps:
   - name: 'gcr.io/cloud-builders/docker'
     args: ['push', '--all-tags', 'gcr.io/oss-vdb/sourcerepo-sync']
     id: 'push-sourcerepo-sync'
-    waitFor: ['build-sourcerepo-sync']
+    waitFor: ['build-sourcerepo-sync', 'cloud-build-queue']
 
   - name: 'gcr.io/cloud-builders/gcloud'
     args:
@@ -91,6 +118,7 @@ timeout: 900s
 serviceAccount: 'projects/oss-vdb/serviceAccounts/deployment@oss-vdb.iam.gserviceaccount.com'
 options:
   logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
   env:
     - BUILDKIT_PROGRESS=plain
 

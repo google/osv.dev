@@ -94,7 +94,8 @@ func (m *memSyncStore) UpsertConfig(_ context.Context, repo *models.SourceReposi
 	m.upserted = append(m.upserted, repo.Name)
 	next := cloneRepo(repo)
 	if existing, ok := m.repos[repo.Name]; ok && existing.Type == next.Type {
-		// Preserve sync state like real stores do.
+		// Preserve sync state when the type is unchanged (matching datastore.SourceRepositoryStore;
+		// note postgres.SourceRepositoryStore leaves source_sync_states untouched on type change).
 		switch next.Type {
 		case models.SourceRepositoryTypeGit:
 			if existing.Git != nil && next.Git != nil {
@@ -169,7 +170,7 @@ func TestParseYAMLEntries_Valid(t *testing.T) {
   ignore_patterns: ['EX-0000.*']
   link: 'https://github.com/example/vulns/blob/main/'
   human_link: 'https://example.com/{{ .ID | lower }}'
-  work_pool: 'custom'
+  work_pool: 'cves'
   strict_validation: True
   archived: True
   ignore_git: False
@@ -213,7 +214,7 @@ func TestParseYAMLEntries_Valid(t *testing.T) {
 			AcceptedEcosystems: []osvconstants.Ecosystem{"PyPI"},
 			Link:               "https://github.com/example/vulns/blob/main/",
 			HumanLink:          "https://example.com/{{ .ID | lower }}",
-			WorkPool:           "custom",
+			WorkPool:           "cves",
 			Git: &models.SourceRepoGit{
 				URL:    "https://github.com/example/vulns.git",
 				Branch: "main",
@@ -360,6 +361,26 @@ func TestParseYAMLEntries_Errors(t *testing.T) {
 			name:    "unknown field rejected",
 			yaml:    "- name: 'g'\n  type: 0\n  repo_url: 'https://example.com/a.git'\n  bogus_key: 123\n",
 			wantSub: "bogus_key",
+		},
+		{
+			name:    "empty file rejected",
+			yaml:    "",
+			wantSub: "YAML file is empty",
+		},
+		{
+			name:    "empty list rejected",
+			yaml:    "[]\n",
+			wantSub: "contains no source repositories",
+		},
+		{
+			name:    "null document rejected",
+			yaml:    "null\n",
+			wantSub: "contains no source repositories",
+		},
+		{
+			name:    "unknown work_pool rejected",
+			yaml:    "- name: 'g'\n  type: 0\n  repo_url: 'https://example.com/a.git'\n  work_pool: 'typo'\n",
+			wantSub: "unknown work_pool",
 		},
 	}
 
@@ -602,4 +623,18 @@ func TestSeedSyncStates(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestOpenPostgresPool_RejectsWeakSSLWithIAMAuth(t *testing.T) {
+	for _, mode := range []string{"", "disable", "allow", "prefer"} {
+		t.Run("sslmode="+mode, func(t *testing.T) {
+			t.Setenv("POSTGRES_HOST", "127.0.0.1")
+			t.Setenv("POSTGRES_PASSWORD", "")
+			t.Setenv("POSTGRES_SSLMODE", mode)
+			_, err := openPostgresPool(context.Background(), true)
+			if err == nil || !strings.Contains(err.Error(), "POSTGRES_SSLMODE") {
+				t.Fatalf("openPostgresPool(iamAuth=true, sslmode=%q) error = %v, want POSTGRES_SSLMODE error", mode, err)
+			}
+		})
+	}
 }

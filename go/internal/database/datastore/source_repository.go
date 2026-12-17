@@ -58,7 +58,9 @@ func (s *SourceRepositoryStore) Update(ctx context.Context, name string, repo *m
 // UpsertConfig creates or updates the declarative configuration for a source
 // repository in Datastore while preserving any existing runtime sync state
 // (last_synced_hash, last_update_date, rest_http_last_modified,
-// ignore_last_import_time, ignore_deletion_threshold).
+// ignore_last_import_time, ignore_deletion_threshold) when the repository type
+// is unchanged. Changing the repository type resets those fields so the new
+// source starts fresh.
 func (s *SourceRepositoryStore) UpsertConfig(ctx context.Context, repo *models.SourceRepository) error {
 	if repo == nil {
 		return errors.New("source repository must not be nil")

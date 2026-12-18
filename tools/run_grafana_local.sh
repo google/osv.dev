@@ -59,6 +59,14 @@ datasources:
     jsonData:
       authenticationType: gce
       defaultProject: $GCP_PROJECT
+  - name: Google Cloud Logging
+    uid: cloud-logging
+    type: googlecloud-logging-datasource
+    access: proxy
+    editable: true
+    jsonData:
+      authenticationType: gce
+      defaultProject: $GCP_PROJECT
 EOF
 
 # Extract dashboards.yaml provider
@@ -93,9 +101,9 @@ echo "To save changes: Edit dashboard in UI -> Settings -> JSON Model -> Copy ->
 
 # Open browser automatically in background
 (
-  # Wait for Grafana to be ready
-  for i in {1..30}; do
-    if curl -s -o /dev/null http://localhost:3000/api/health; then
+  # Wait for Grafana and provisioned datasources (including cloud-logging) to be ready
+  for i in {1..60}; do
+    if curl -sf http://localhost:3000/api/datasources 2>/dev/null | grep -q '"cloud-logging"'; then
       echo "Grafana is ready! Opening browser..."
       if command -v xdg-open > /dev/null; then
         xdg-open http://localhost:3000 > /dev/null 2>&1
@@ -124,6 +132,8 @@ docker run --rm \
   -e GF_ANALYTICS_REPORTING_ENABLED="false" \
   -e GF_ANALYTICS_CHECK_FOR_UPDATES="false" \
   -e GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES="false" \
+  -e GF_PLUGINS_PREINSTALL_SYNC="googlecloud-logging-datasource@1.9.0" \
+  -e GF_PLUGINS_FORWARD_HOST_ENV_VARS="googlecloud-logging-datasource" \
   -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/keys/adc.json \
   -v "$TMP_DIR/adc.json:/tmp/keys/adc.json:ro" \
   -v "$TMP_DIR/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro" \

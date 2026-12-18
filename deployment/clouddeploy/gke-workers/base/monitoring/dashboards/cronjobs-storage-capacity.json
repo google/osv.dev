@@ -1426,20 +1426,51 @@
       "type": "timeseries"
     },
     {
-      "datasource": null,
+      "datasource": {
+        "type": "googlecloud-logging-datasource",
+        "uid": "cloud-logging"
+      },
+      "description": "Live Google Cloud Logging structured logs table across GKE containers in the active project, synced to the dashboard time range.",
       "gridPos": {
-        "h": 8,
+        "h": 10,
         "w": 24,
         "x": 0,
         "y": 53
       },
+      "id": 33,
+      "options": {
+        "showHeader": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "googlecloud-logging-datasource",
+            "uid": "cloud-logging"
+          },
+          "query": "resource.type=\"k8s_container\" AND severity>=ERROR",
+          "queryText": "resource.type=\"k8s_container\" AND severity>=ERROR",
+          "refId": "A"
+        }
+      ],
+      "title": "GKE Batch & Container Error Logs (severity >= ERROR)",
+      "type": "logstable"
+    },
+    {
+      "datasource": null,
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 63
+      },
       "id": 32,
       "options": {
-        "content": "### CronJob Triage & Key GCS Buckets Reference\n- **Failed CronJob Pod Logs (`severity >= ERROR`)**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22k8s_container%22%0Aseverity%3E%3DERROR?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/query;query=resource.type%3D%22k8s_container%22%0Aseverity%3E%3DERROR?project=oss-vdb-test)\n- **GCP Cloud Storage Browser**: [Prod (`oss-vdb`)](https://console.cloud.google.com/storage/browser?project=oss-vdb) · [Staging (`oss-vdb-test`)](https://console.cloud.google.com/storage/browser?project=oss-vdb-test)\n\n| Bucket Role | Prod (`oss-vdb`) | Staging (`oss-vdb-test`) | Public? |\n| :--- | :--- | :--- | :--- |\n| Vulnerability Exports (`all.zip`, per-eco) | `osv-vulnerabilities` | `osv-test-vulnerabilities` | Yes |\n| CVE Conversion Staging & CNA Scorecards | `cve-osv-conversion` | `osv-test-cve-osv-conversion` | Yes (prod) |\n| Debian Converted Feed | `debian-osv` | `osv-test-debian-osv` | Yes (prod) |\n| AffectedCommits Daily Backups | `osv-affected-commits` | `osv-test-affected-commits` | No |\n| Datastore Scheduled Backups | `osv-backup` | `osv-test-backup` | No |",
+        "content": "### Key GCS Buckets Reference\n\n| Bucket Role | Prod (`oss-vdb`) | Staging (`oss-vdb-test`) | Public? |\n| :--- | :--- | :--- | :--- |\n| Vulnerability Exports (`all.zip`, per-eco) | `osv-vulnerabilities` | `osv-test-vulnerabilities` | Yes |\n| CVE Conversion Staging & CNA Scorecards | `cve-osv-conversion` | `osv-test-cve-osv-conversion` | Yes (prod) |\n| Debian Converted Feed | `debian-osv` | `osv-test-debian-osv` | Yes (prod) |\n| AffectedCommits Daily Backups | `osv-affected-commits` | `osv-test-affected-commits` | No |\n| Datastore Scheduled Backups | `osv-backup` | `osv-test-backup` | No |",
         "mode": "markdown"
       },
       "pluginVersion": "13.4.0",
-      "title": "Batch Jobs & Storage Operations Reference",
+      "title": "Key GCS Buckets Reference",
       "type": "text"
     }
   ],

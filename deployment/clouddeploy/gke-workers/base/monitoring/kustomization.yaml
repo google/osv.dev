@@ -40,3 +40,6 @@ configMapGenerator:
 - name: grafana-dashboard-cronjobs-storage-capacity
   files:
   - cronjobs-storage-capacity.json=dashboards/cronjobs-storage-capacity.json
+- name: grafana-dashboard-osv-scanner-usage
+  files:
+  - osv-scanner-usage.json=dashboards/osv-scanner-usage.json

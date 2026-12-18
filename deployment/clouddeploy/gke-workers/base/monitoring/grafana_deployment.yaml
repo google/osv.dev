@@ -142,5 +142,7 @@ spec:
               name: grafana-dashboard-gitter-recoverer-deep-dive
           - configMap:
               name: grafana-dashboard-cronjobs-storage-capacity
+          - configMap:
+              name: grafana-dashboard-osv-scanner-usage
       - name: storage
         emptyDir: {}

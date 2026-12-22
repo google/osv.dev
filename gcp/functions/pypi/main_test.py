@@ -15,6 +15,8 @@
 # pylint: disable=line-too-long
 
 import base64
+import contextlib
+import io
 import os
 import unittest
 from unittest import mock
@@ -23,6 +25,7 @@ from cloudevents.http import CloudEvent
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.hazmat.primitives.hashes import SHA256
+import requests
 
 import main
 
@@ -134,6 +137,25 @@ class PublishPyPiTest(unittest.TestCase):
     signature = self.mock_post.call_args.kwargs['headers'][
         'VULN-PUBLIC-KEY-SIGNATURE']
     self._verify_signature(request, signature)
+
+  def test_publish_error_logs_response(self):
+    """Test logging status and body on non-2xx responses."""
+    mock_response = self.mock_post.return_value
+    mock_response.ok = False
+    mock_response.status_code = 400
+    mock_response.text = 'POST body may not contain duplicate keys'
+    mock_response.raise_for_status.side_effect = requests.HTTPError(
+        '400 Client Error')
+
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+      with self.assertRaises(requests.HTTPError):
+        main.publish(_make_cloud_event(_TEST_VULN))
+
+    output = stderr.getvalue()
+    self.assertIn('PYSEC-2021-63', output)
+    self.assertIn('400', output)
+    self.assertIn('POST body may not contain duplicate keys', output)
 
 
 if __name__ == '__main__':

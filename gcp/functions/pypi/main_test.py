@@ -98,6 +98,7 @@ class PublishPyPiTest(unittest.TestCase):
         b'"events": [{"introduced": "3.1"}, {"fixed": "3.1.2"}, {"introduced": "3.2"}, {"fixed": "3.3.2"}]'
         b'}]',
         headers={
+            'Content-Type': 'application/json',
             'VULN-PUBLIC-KEY-IDENTIFIER': '7ef88907d5bba4c0120f82bfd78386a9'
                                           'd9328fb5d2d112c473ce52add3e4cd5b',
             'VULN-PUBLIC-KEY-SIGNATURE': mock.ANY
@@ -122,6 +123,7 @@ class PublishPyPiTest(unittest.TestCase):
         b'"events": []'
         b'}]',
         headers={
+            'Content-Type': 'application/json',
             'VULN-PUBLIC-KEY-IDENTIFIER': '7ef88907d5bba4c0120f82bfd78386a9'
                                           'd9328fb5d2d112c473ce52add3e4cd5b',
             'VULN-PUBLIC-KEY-SIGNATURE': mock.ANY

@@ -91,6 +91,7 @@ def publish(cloud_event):
   signature = private_key.sign(
       data=request, signature_algorithm=ECDSA(algorithm=SHA256()))
   headers = {
+      'Content-Type': 'application/json',
       'VULN-PUBLIC-KEY-IDENTIFIER': key_data['id'],
       'VULN-PUBLIC-KEY-SIGNATURE': base64.b64encode(signature).decode(),
   }

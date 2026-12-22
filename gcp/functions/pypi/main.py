@@ -14,6 +14,7 @@
 """Cloud function for publishing PyPI vulnerabilities."""
 import base64
 import json
+import sys
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
@@ -91,6 +92,7 @@ def publish(cloud_event):
   signature = private_key.sign(
       data=request, signature_algorithm=ECDSA(algorithm=SHA256()))
   headers = {
+      'Content-Type': 'application/json',
       'VULN-PUBLIC-KEY-IDENTIFIER': key_data['id'],
       'VULN-PUBLIC-KEY-SIGNATURE': base64.b64encode(signature).decode(),
   }
@@ -98,4 +100,9 @@ def publish(cloud_event):
   print(f'Posting {vulnerability.id} to PyPI:', request.decode())
   response = requests.post(
       _ENDPOINT, data=request, headers=headers, timeout=_TIMEOUT)
+  if not response.ok:
+    print(
+        f'Failed to post {vulnerability.id} to PyPI '
+        f'(status {response.status_code}): {response.text}',
+        file=sys.stderr)
   response.raise_for_status()

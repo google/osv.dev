@@ -7,11 +7,11 @@ resource "google_service_account" "worker_sa" {
   display_name = "OSV GKE Worker Service Account"
 }
 
-# Datastore roles with database-specific IAM conditions for multi-tenant isolation
+# Datastore roles with database-specific IAM conditions for multi-tenant isolation.
+# The backup CronJob runs as osv-backup (see workload_identity.tf) rather than osv-worker.
 resource "google_project_iam_member" "worker_datastore_roles" {
   for_each = toset([
     "roles/datastore.user",
-    "roles/datastore.importExportAdmin"
   ])
 
   project = var.project_id
@@ -58,12 +58,6 @@ resource "google_storage_bucket_iam_member" "public_export_bucket" {
   bucket = google_storage_bucket.osv_vulnerabilities_export.name
   role   = each.value
   member = "allUsers"
-}
-
-resource "google_storage_bucket_iam_member" "worker_backup_bucket" {
-  bucket = google_storage_bucket.affected_commits_backups_bucket.name
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.worker_sa.email}"
 }
 
 # Topic-level Pub/Sub publisher access for task creation and retry

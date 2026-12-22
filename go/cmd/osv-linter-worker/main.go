@@ -16,6 +16,7 @@
 //	linter-bin: Path to osv-linter binary
 //	suppressions-file: Optional path to custom linter suppressions YAML
 //	dry-run: Dry run mode (no GCS upload or Datastore writes)
+//	parallel: Number of parallel osv-linter workers
 //	project: GCP project ID (overrides GOOGLE_CLOUD_PROJECT)
 //	datastore-database: Datastore database ID (overrides DATASTORE_DATABASE_ID)
 //	vuln-bucket: GCS bucket containing vulnerability exports (overrides OSV_VULNERABILITIES_BUCKET)
@@ -31,18 +32,22 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -79,12 +84,22 @@ var errorCodeMapping = map[string]internalmodels.ImportFindings{
 	"PKG:003": internalmodels.ImportFindingsInvalidPURL,
 }
 
+type linterFinding struct {
+	Code             string `json:"Code"`
+	Message          string `json:"Message"`
+	Suppressed       bool   `json:"Suppressed,omitempty"`
+	SuppressedReason string `json:"SuppressedReason,omitempty"`
+}
+
+var castagnoliTable = crc32.MakeTable(crc32.Castagnoli)
+
 var (
 	workDir          = flag.String("work-dir", "tmp", "Working directory")
 	localData        = flag.String("local-data", "", "Path to local all.zip or directory containing OSV data")
 	linterBinary     = flag.String("linter-bin", "osv-linter", "Path to osv-linter binary")
 	suppressionsFile = flag.String("suppressions-file", "", "Optional path to custom linter suppressions YAML (defaults to embedded rules)")
 	dryRun           = flag.Bool("dry-run", true, "Dry run mode (no GCS upload or Datastore writes)")
+	parallel         = flag.Int("parallel", max(runtime.GOMAXPROCS(0)*2, 4), "Number of parallel osv-linter workers")
 	projectFlag      = flag.String("project", "", "GCP project ID (defaults to GOOGLE_CLOUD_PROJECT or \"oss-vdb-test\")")
 	datastoreDBFlag  = flag.String("datastore-database", "", "Datastore database ID (defaults to DATASTORE_DATABASE_ID or \"\")")
 	vulnBucketFlag   = flag.String("vuln-bucket", "", "GCS bucket containing all.zip (defaults to OSV_VULNERABILITIES_BUCKET or \"osv-test-vulnerabilities\")")
@@ -171,17 +186,17 @@ func run() error {
 	}
 	defer os.RemoveAll(tmpDir)
 
-	dataDir, err := prepareData(ctx, tmpDir, *localData, cfg.vulnBucket)
+	dataDir, err := prepareData(ctx, storageClient, tmpDir, *localData, cfg.vulnBucket)
 	if err != nil {
 		return fmt.Errorf("failed to prepare data: %w", err)
 	}
 
-	linterOutput, err := runLinter(*linterBinary, dataDir)
+	linterResults, err := runLinter(*linterBinary, dataDir, *parallel)
 	if err != nil {
 		return fmt.Errorf("linter execution failed: %w", err)
 	}
 
-	if err := processLinterResult(ctx, importFindingsStore, linterOutput, prefixToSource, suppressions, *dryRun); err != nil {
+	if err := processLinterResult(ctx, importFindingsStore, linterResults, prefixToSource, suppressions, *dryRun); err != nil {
 		return fmt.Errorf("failed to process linter result: %w", err)
 	}
 
@@ -202,7 +217,7 @@ func constructPrefixToSourceMap(ctx context.Context, store internalmodels.Source
 	return prefixToSource, nil
 }
 
-func prepareData(ctx context.Context, tmpDir, localData, vulnBucket string) (string, error) {
+func prepareData(ctx context.Context, storageClient *storage.Client, tmpDir, localData, vulnBucket string) (string, error) {
 	if localData != "" {
 		info, err := os.Stat(localData)
 		if err != nil {
@@ -234,7 +249,7 @@ func prepareData(ctx context.Context, tmpDir, localData, vulnBucket string) (str
 		}
 		// Assume zip file
 		logger.Info("Unzipping local file", slog.String("localData", localData), slog.String("tmpDir", tmpDir))
-		if err := unzip(localData, tmpDir); err != nil {
+		if err := unzip(ctx, localData, tmpDir); err != nil {
 			return "", err
 		}
 
@@ -243,13 +258,7 @@ func prepareData(ctx context.Context, tmpDir, localData, vulnBucket string) (str
 
 	// Download from GCS
 	logger.Info("Downloading file", slog.String("zipFilePath", zipFilePath), slog.String("vulnBucket", vulnBucket))
-	client, err := storage.NewClient(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer client.Close()
-
-	bucket := client.Bucket(vulnBucket)
+	bucket := storageClient.Bucket(vulnBucket)
 	rc, err := bucket.Object(zipFilePath).NewReader(ctx)
 	if err != nil {
 		return "", err
@@ -265,27 +274,35 @@ func prepareData(ctx context.Context, tmpDir, localData, vulnBucket string) (str
 		outFile.Close()
 		return "", err
 	}
-	outFile.Close()
+	if err := outFile.Close(); err != nil {
+		return "", err
+	}
 
 	logger.Info("Unzipping file", slog.String("zipDest", zipDest), slog.String("tmpDir", tmpDir))
-	if err := unzip(zipDest, tmpDir); err != nil {
+	if err := unzip(ctx, zipDest, tmpDir); err != nil {
 		return "", err
+	}
+	if err := os.Remove(zipDest); err != nil {
+		logger.Warn("Failed to remove temporary zip file", slog.String("zipDest", zipDest), slog.Any("err", err))
 	}
 
 	return tmpDir, nil
 }
 
 func safeJoin(base, name string) (string, error) {
-	newFilePath := filepath.Join(base, name)
-
-	if rel, err := filepath.Rel(base, newFilePath); err != nil || rel == "" {
+	if !filepath.IsLocal(name) {
 		return "", fmt.Errorf("path %s is not a subpath of %s", name, base)
 	}
 
-	return newFilePath, nil
+	return filepath.Join(base, name), nil
 }
 
-func unzip(src, dest string) error {
+type zipEntry struct {
+	file *zip.File
+	path string
+}
+
+func unzip(ctx context.Context, src, dest string) error {
 	r, err := zip.OpenReader(src)
 	if err != nil {
 		return err
@@ -298,49 +315,93 @@ func unzip(src, dest string) error {
 	}
 	cleanedDest := filepath.Clean(dest)
 
+	dirs := make(map[string]struct{})
+	files := make([]zipEntry, 0, len(r.File))
 	for _, f := range r.File {
 		fpath, err := safeJoin(cleanedDest, f.Name)
 		if err != nil {
 			return err
 		}
 		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(fpath, os.ModePerm); err != nil {
-				return err
-			}
-
+			dirs[fpath] = struct{}{}
 			continue
 		}
+		dirs[filepath.Dir(fpath)] = struct{}{}
+		files = append(files, zipEntry{file: f, path: fpath})
+	}
 
-		if err := os.MkdirAll(filepath.Dir(fpath), os.ModePerm); err != nil {
-			return err
-		}
-
-		outFile, err := os.OpenFile(fpath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode())
-		if err != nil {
-			return err
-		}
-
-		rc, err := f.Open()
-		if err != nil {
-			outFile.Close()
-			return err
-		}
-
-		// Limit file size to 1GB to prevent decompression bombs (G110)
-		// OSV JSON files should be much smaller than this.
-		const maxFileSize = 1024 * 1024 * 1024 // 1GB
-		_, err = io.Copy(outFile, io.LimitReader(rc, maxFileSize))
-		outFile.Close()
-		rc.Close()
-		if err != nil {
+	for dir := range dirs {
+		if err := os.MkdirAll(dir, os.ModePerm); err != nil {
 			return err
 		}
 	}
 
-	return nil
+	if len(files) == 0 {
+		return nil
+	}
+
+	workers := min(len(files), runtime.GOMAXPROCS(0)*2, 16)
+	var next atomic.Int64
+	g, gCtx := errgroup.WithContext(ctx)
+	for range workers {
+		g.Go(func() error {
+			for {
+				if gCtx.Err() != nil {
+					return gCtx.Err()
+				}
+				i := int(next.Add(1) - 1)
+				if i >= len(files) {
+					return nil
+				}
+				if err := extractZipFile(files[i].file, files[i].path); err != nil {
+					return err
+				}
+			}
+		})
+	}
+
+	return g.Wait()
 }
 
-func runLinter(binaryPath, dataDir string) ([]byte, error) {
+func extractZipFile(f *zip.File, fpath string) (err error) {
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+
+	outFile, err := os.OpenFile(fpath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode())
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := outFile.Close(); err == nil {
+			err = closeErr
+		}
+	}()
+
+	// Limit file size to 1GB to prevent decompression bombs (G110)
+	// OSV JSON files should be much smaller than this.
+	const maxFileSize = 1024 * 1024 * 1024 // 1GB
+	_, err = io.Copy(outFile, io.LimitReader(rc, maxFileSize))
+
+	return err
+}
+
+func decodeLinterOutput(r io.Reader) (map[string][]linterFinding, error) {
+	var results map[string][]linterFinding
+	if err := json.NewDecoder(r).Decode(&results); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, errors.New("linter output is empty")
+		}
+
+		return nil, fmt.Errorf("failed to parse linter output: %w", err)
+	}
+
+	return results, nil
+}
+
+func runLinter(binaryPath, dataDir string, parallel int) (map[string][]linterFinding, error) {
 	// If binaryPath has no path separators, check if it exists in CWD.
 	// exec.Command only looks in PATH for names without separators.
 	if !strings.Contains(binaryPath, string(os.PathSeparator)) {
@@ -349,17 +410,46 @@ func runLinter(binaryPath, dataDir string) ([]byte, error) {
 		}
 	}
 
-	cmd := exec.Command(binaryPath, "record", "check", "--json", "--parallel", "10", "--collection", "offline", dataDir)
+	//nolint:gosec // G204: binaryPath and dataDir are trusted worker flags/directories.
+	cmd := exec.Command(binaryPath, "record", "check", "--json", "--parallel", strconv.Itoa(max(parallel, 1)), "--collection", "offline", dataDir)
 	logger.Info("Executing linter", slog.String("cmd", cmd.String()))
-	output, err := cmd.Output() // err usually just indicates that there were findings
+
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
-			logger.Error("Linter execution failed unexpectedly", slog.Any("err", err))
-			return nil, err
+		return nil, fmt.Errorf("failed to create stdout pipe: %w", err)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+
+	if err := cmd.Start(); err != nil {
+		logger.Error("Linter execution failed unexpectedly", slog.Any("err", err))
+		return nil, err
+	}
+
+	results, decodeErr := decodeLinterOutput(stdout)
+	// Drain any remaining stdout before Wait so the child cannot block on a full pipe.
+	_, _ = io.Copy(io.Discard, stdout)
+
+	waitErr := cmd.Wait()
+	if waitErr != nil {
+		if _, ok := errors.AsType[*exec.ExitError](waitErr); !ok {
+			logger.Error("Linter execution failed unexpectedly", slog.Any("err", waitErr), slog.String("stderr", strings.TrimSpace(stderr.String())))
+			return nil, waitErr
 		}
 	}
 
-	return output, nil
+	if decodeErr != nil {
+		logger.Error("Linter failed to produce valid output", slog.Any("err", decodeErr), slog.Any("waitErr", waitErr), slog.String("stderr", strings.TrimSpace(stderr.String())))
+		if waitErr != nil {
+			return nil, fmt.Errorf("%w (%w)", decodeErr, waitErr)
+		}
+
+		return nil, decodeErr
+	}
+
+	logger.Info("Successfully parsed linter output", slog.Int("files", len(results)))
+
+	return results, nil
 }
 
 type prefixSourcePair struct {
@@ -395,21 +485,11 @@ func resolveSource(bugID string, sortedPrefixes []prefixSourcePair) string {
 func processLinterResult(
 	ctx context.Context,
 	store internalmodels.ImportFindingsStore,
-	output []byte,
+	results map[string][]linterFinding,
 	prefixToSource map[string]string,
 	suppressions *linter.Registry,
 	dryRun bool,
 ) error {
-	var results map[string][]map[string]any
-	if len(output) == 0 {
-		return errors.New("linter output is empty")
-	}
-	if err := json.Unmarshal(output, &results); err != nil {
-		return fmt.Errorf("failed to parse linter output: %w", err)
-	}
-
-	logger.Info("Successfully parsed linter output")
-
 	// 1. Annotate suppressed findings in-place for GCS upload and build active Datastore findings
 	// before launching concurrent GCS upload / Datastore batch workers.
 	sortedPrefixes := sortPrefixesLongestFirst(prefixToSource)
@@ -427,16 +507,13 @@ func processLinterResult(
 		source := resolveSource(bugID, sortedPrefixes)
 
 		uniqueFindings := make(map[internalmodels.ImportFindings]bool)
-		for _, f := range findingsList {
-			code, ok := f["Code"].(string)
-			if !ok {
-				code = "UNKNOWN_CODE"
-			}
-			msg, _ := f["Message"].(string)
+		for i := range findingsList {
+			f := &findingsList[i]
+			code := cmp.Or(f.Code, "UNKNOWN_CODE")
 
-			if reason, suppressed := suppressions.Match(source, bugID, code, msg); suppressed {
-				f["Suppressed"] = true
-				f["SuppressedReason"] = reason
+			if reason, suppressed := suppressions.Match(source, bugID, code, f.Message); suppressed {
+				f.Suppressed = true
+				f.SuppressedReason = reason
 				suppressedFindingsCount++
 
 				continue
@@ -636,17 +713,13 @@ func equalFindings(a, b []internalmodels.ImportFindings) bool {
 	return true
 }
 
-func uploadRecordToStore(ctx context.Context, store internalmodels.ImportFindingsStore, results map[string][]map[string]any, sortedPrefixes []prefixSourcePair, dryRun bool) error {
+func uploadRecordToStore(ctx context.Context, store internalmodels.ImportFindingsStore, results map[string][]linterFinding, sortedPrefixes []prefixSourcePair, dryRun bool) error {
 	existingObjects, err := store.ListResultSources(ctx)
 	if err != nil {
 		return err
 	}
-	existingObjectsMap := make(map[string]bool)
-	for _, obj := range existingObjects {
-		existingObjectsMap[obj] = true
-	}
 
-	sourceResults := make(map[string]map[string][]map[string]any)
+	sourceResults := make(map[string]map[string][]linterFinding)
 	for filename, findings := range results {
 		bugID := strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename))
 		source := resolveSource(bugID, sortedPrefixes)
@@ -654,43 +727,50 @@ func uploadRecordToStore(ctx context.Context, store internalmodels.ImportFinding
 			continue
 		}
 		if _, ok := sourceResults[source]; !ok {
-			sourceResults[source] = make(map[string][]map[string]any)
+			sourceResults[source] = make(map[string][]linterFinding)
 		}
 		sourceResults[source][filename] = findings
 	}
 
-	// Parallel upload
+	// Parallel upload with lazy marshaling and CRC32C skip for unchanged objects.
 	gUpload, uploadCtx := errgroup.WithContext(ctx)
-	type uploadTask struct {
-		source string
-		data   []byte
-	}
-	uploadChan := make(chan uploadTask, len(sourceResults))
+	uploadChan := make(chan string, len(sourceResults))
 
 	for source, res := range sourceResults {
 		if len(res) == 0 {
 			continue
 		}
-		data, err := json.MarshalIndent(res, "", "  ")
-		if err != nil {
-			return err
-		}
-		uploadChan <- uploadTask{source: source, data: data}
+		uploadChan <- source
 	}
 	close(uploadChan)
 
 	for range maxConcurrency {
 		gUpload.Go(func() error {
-			for task := range uploadChan {
-				if dryRun {
-					logger.Info("Dry run: skipping upload", slog.String("source", task.source))
+			for source := range uploadChan {
+				if uploadCtx.Err() != nil {
+					return uploadCtx.Err()
+				}
+
+				data, err := json.MarshalIndent(sourceResults[source], "", "  ")
+				if err != nil {
+					return err
+				}
+
+				targetPath := filepath.Join(linterResultDir, source, "result.json")
+				if existingCRC, ok := existingObjects[targetPath]; ok && existingCRC != 0 && existingCRC == crc32.Checksum(data, castagnoliTable) {
+					logger.Info("Skipping unchanged results", slog.String("source", source))
 					continue
 				}
 
-				if err := store.UploadResult(uploadCtx, task.source, task.data); err != nil {
+				if dryRun {
+					logger.Info("Dry run: skipping upload", slog.String("source", source))
+					continue
+				}
+
+				if err := store.UploadResult(uploadCtx, source, data); err != nil {
 					return err
 				}
-				logger.Info("Uploaded results for "+task.source, slog.String("source", task.source))
+				logger.Info("Uploaded results for "+source, slog.String("source", source))
 			}
 
 			return nil
@@ -703,7 +783,7 @@ func uploadRecordToStore(ctx context.Context, store internalmodels.ImportFinding
 
 	// Calculate what to delete
 	var toDelete []string
-	for objName := range existingObjectsMap {
+	for objName := range existingObjects {
 		relPath, err := filepath.Rel(linterResultDir, objName)
 		if err != nil {
 			continue

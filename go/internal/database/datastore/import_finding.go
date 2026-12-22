@@ -137,9 +137,9 @@ func (s *ImportFindingsStore) UploadResult(ctx context.Context, source string, d
 	return nil
 }
 
-func (s *ImportFindingsStore) ListResultSources(ctx context.Context) ([]string, error) {
+func (s *ImportFindingsStore) ListResultSources(ctx context.Context) (map[string]uint32, error) {
 	bucket := s.storageClient.Bucket(s.bucketName)
-	var objects []string
+	objects := make(map[string]uint32)
 	it := bucket.Objects(ctx, &storage.Query{Prefix: s.prefix})
 	for {
 		attrs, err := it.Next()
@@ -149,7 +149,7 @@ func (s *ImportFindingsStore) ListResultSources(ctx context.Context) ([]string, 
 		if err != nil {
 			return nil, fmt.Errorf("failed to list objects in GCS: %w", err)
 		}
-		objects = append(objects, attrs.Name)
+		objects[attrs.Name] = attrs.CRC32C
 	}
 
 	return objects, nil

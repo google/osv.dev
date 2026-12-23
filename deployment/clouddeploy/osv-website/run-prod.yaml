@@ -9,7 +9,8 @@ spec:
     metadata:
       annotations:
         autoscaling.knative.dev/minScale: '1'
-        run.googleapis.com/vpc-access-connector: projects/oss-vdb/locations/us-west2/connectors/connector
+        run.googleapis.com/network-interfaces: '[{"network":"default","subnetwork":"default"}]'
+        run.googleapis.com/vpc-access-egress: private-ranges-only
     spec:
       serviceAccountName: osv-frontend@oss-vdb.iam.gserviceaccount.com
       containers:

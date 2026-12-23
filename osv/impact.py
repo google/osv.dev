@@ -614,7 +614,8 @@ def _analyze_git_ranges(repo_analyzer: RepoAnalyzer, checkout_path: str,
     # We'd prefer to only download the commit history, but detect_cherrypicks
     # requires having the blobs available to function correctly.
     blobless = not repo_analyzer.detect_cherrypicks
-    repo_name = os.path.basename(affected_range.repo.rstrip('/')).rstrip('.git')
+    repo_name = os.path.basename(
+        affected_range.repo.rstrip('/')).removesuffix('.git')
     package_repo = None
     if checkout_path:
       # Repo name is <base-name>-<sha256(affected_range.repo)>.

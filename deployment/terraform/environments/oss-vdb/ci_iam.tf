@@ -147,6 +147,7 @@ resource "google_project_iam_custom_role" "terraform_plan_reader" {
     "iam.roles.get",
     "iam.serviceAccounts.get",
     "iam.serviceAccounts.getIamPolicy",
+    "logging.logMetrics.get",
     "monitoring.alertPolicies.get",
     "pubsub.subscriptions.get",
     "pubsub.subscriptions.getIamPolicy",

@@ -99,7 +99,7 @@ def _repo_name(repo_url: str) -> str:
   # https://github.com/eclipse-openj9/openj9 -> openj9
   url = urlparse(repo_url)
   assumed_reponame = os.path.dirname(url.path).lstrip("/")
-  name = assumed_reponame.rstrip(".git")
+  name = assumed_reponame.removesuffix(".git")
   return name
 
 

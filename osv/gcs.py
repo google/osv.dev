@@ -37,7 +37,7 @@ def get_osv_bucket() -> storage.Bucket:
   """Gets the osv vulnerability bucket, from OSV_VULNERABILITIES_BUCKET"""
   try:
     bucket = os.environ['OSV_VULNERABILITIES_BUCKET']
-    bucket = bucket.lstrip('gs://')
+    bucket = bucket.removeprefix('gs://')
   except KeyError:
     logging.error('OSV_VULNERABILITIES_BUCKET environment variable not set')
     raise

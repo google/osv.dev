@@ -19,7 +19,6 @@ import (
 	"math/big"
 	"regexp"
 	"slices"
-	"strings"
 )
 
 type parsedVersion struct {
@@ -169,41 +168,45 @@ func coarseFromInts(epoch *big.Int, parts ...*big.Int) string {
 	if epoch.Cmp(maxCoarseEpoch) > 0 {
 		return "99:99999999.99999999.99999999"
 	}
-	epochStr := fmt.Sprintf("%02d", epoch.Int64())
-	partStrs := make([]string, 0, 3)
-	for _, part := range parts {
-		if len(partStrs) >= 3 {
+	// The result has a fixed width, so it is written into a fixed buffer:
+	// this runs once for every version of every record being indexed.
+	buf := [len("00:00000000.00000000.00000000")]byte{}
+	copy(buf[:], "00:00000000.00000000.00000000")
+	putDecimal(buf[0:2], epoch.Int64())
+	for i, part := range parts {
+		if i >= 3 {
 			break
 		}
+		field := buf[3+9*i : 3+9*i+8]
 		// treat nil values as 0
 		if part == nil {
-			part = bigZero
+			continue
 		}
 		// if, somehow, there's a negative integer part,
-		// set it and the remaining parts to 0
-		if part.Cmp(bigZero) < 0 {
-			for len(partStrs) < 3 {
-				partStrs = append(partStrs, "00000000")
-			}
-
+		// leave it and the remaining parts at 0
+		if part.Sign() < 0 {
 			break
 		}
 		// if the part is above the maximum value,
 		// set it and remaining parts to max
 		if part.Cmp(maxCoarsePart) > 0 {
-			for len(partStrs) < 3 {
-				partStrs = append(partStrs, "99999999")
+			for j := i; j < 3; j++ {
+				copy(buf[3+9*j:], "99999999")
 			}
 
 			break
 		}
-		partInt := part.Int64() // maxPart < int64 max so this is fine
-		partStrs = append(partStrs, fmt.Sprintf("%08d", partInt))
-	}
-	// append 0's if we don't have enough parts
-	for len(partStrs) < 3 {
-		partStrs = append(partStrs, "00000000")
+		putDecimal(field, part.Int64()) // maxPart < int64 max so this is fine
 	}
 
-	return epochStr + ":" + strings.Join(partStrs, ".")
+	return string(buf[:])
+}
+
+// putDecimal writes n, which must be non-negative and fit in dst, right-aligned
+// in dst. The bytes of dst before the first digit of n are left unchanged.
+func putDecimal(dst []byte, n int64) {
+	for i := len(dst) - 1; i >= 0 && n > 0; i-- {
+		dst[i] = byte('0' + n%10)
+		n /= 10
+	}
 }

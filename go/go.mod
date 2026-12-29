@@ -22,7 +22,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/klauspost/compress v1.20.5
 	github.com/microcosm-cc/bluemonday v1.0.27
-	github.com/ossf/osv-schema/bindings/go v0.0.0-20261202001121-e511d3e8f516
+	github.com/ossf/osv-schema/bindings/go v0.0.0-20261216225711-40c23c7f09b7
 	github.com/package-url/packageurl-go v0.1.7
 	github.com/pandatix/go-cvss v0.6.4
 	github.com/pressly/goose/v3 v3.28.0

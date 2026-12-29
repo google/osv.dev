@@ -288,7 +288,7 @@ ENV GOMAXPROCS=8
 RUN apk add --no-cache "git>=2.54.1"
 WORKDIR /src
 # Using osv-schema v1.9.3
-RUN git clone https://github.com/ossf/osv-schema.git osv-schema && cd osv-schema && git checkout c7887883969419508b5ad22ce6c12b256eea461e
+RUN git clone https://github.com/ossf/osv-schema.git osv-schema && cd osv-schema && git checkout 40c23c7f09b7e4cac8ab46f7e451e232e2bd7beb
 WORKDIR /src/osv-schema/tools/osv-linter
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \

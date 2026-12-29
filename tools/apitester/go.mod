@@ -1,6 +1,6 @@
 module github.com/google/apitester
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/gkampitakis/go-snaps v0.5.26

@@ -1,6 +1,6 @@
 module github.com/google/osv.dev/go
 
-go 1.27.4
+go 1.27.5
 
 replace osv.dev/bindings/go => ../bindings/go
 

@@ -340,9 +340,9 @@ func TestDownstreamLimitPerPrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := &models.Hierarchy{
-		Roots:     []string{"CGA-1"},
-		Graph:     map[string][]string{"GO-1": {"CGA-1"}, "CGA-1": {"ECHO-1"}},
-		Truncated: true,
+		Roots:             []string{"CGA-1"},
+		Graph:             map[string][]string{"GO-1": {"CGA-1"}, "CGA-1": {"ECHO-1"}},
+		TruncatedPrefixes: map[string]int{"CGA": 1},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("downstream hierarchy (-want +got):\n%s", diff)

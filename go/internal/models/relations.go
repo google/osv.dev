@@ -23,9 +23,9 @@ type GetUpstreamResult struct {
 
 // Hierarchy represents a computed Directed Acyclic Graph of upstream or downstream vulnerability relationships.
 type Hierarchy struct {
-	Roots     []string            // Root nodes where hierarchy rendering starts
-	Graph     map[string][]string // Adjacency map: Parent ID -> Child IDs
-	Truncated bool                // Some downstream records were omitted before computing the hierarchy.
+	Roots             []string            // Root nodes where hierarchy rendering starts
+	Graph             map[string][]string // Adjacency map: Parent ID -> Child IDs
+	TruncatedPrefixes map[string]int      // Prefixes with omitted records, mapped to the number retained.
 }
 
 // VulnIDPrefix groups IDs by the text before the first hyphen.

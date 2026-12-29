@@ -247,7 +247,7 @@ func computeDownstreamHierarchy(targetID string, downstreams map[string][]string
 		return nil, models.ErrNotFound
 	}
 
-	truncated := false
+	var truncated map[string]int
 	if len(downstreams) > limit {
 		// Sort before selecting so the same records are shown on every request.
 		counts := make(map[string]int)
@@ -255,7 +255,11 @@ func computeDownstreamHierarchy(targetID string, downstreams map[string][]string
 		for _, id := range slices.Sorted(maps.Keys(downstreams)) {
 			prefix := models.VulnIDPrefix(id)
 			if counts[prefix] == limit {
-				truncated = true
+				if truncated == nil {
+					truncated = make(map[string]int)
+				}
+				truncated[prefix] = limit
+
 				continue
 			}
 			counts[prefix]++
@@ -317,8 +321,8 @@ func computeDownstreamHierarchy(targetID string, downstreams map[string][]string
 	}
 
 	return &models.Hierarchy{
-		Roots:     roots,
-		Graph:     downstreamMap,
-		Truncated: truncated,
+		Roots:             roots,
+		Graph:             downstreamMap,
+		TruncatedPrefixes: truncated,
 	}, nil
 }

@@ -1,6 +1,6 @@
 module github.com/google/osv.dev/gcp/indexer
 
-go 1.27.4
+go 1.27.5
 
 require (
 	cloud.google.com/go/datastore v1.28.1

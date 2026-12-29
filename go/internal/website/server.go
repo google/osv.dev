@@ -36,6 +36,7 @@ type Config struct {
 	Auth                 AuthConfig
 	RequestTimeout       time.Duration
 	RedirectLinterToTest bool
+	DisableTriage        bool
 	LinterCacheTTL       time.Duration
 	LinterSuppressions   *linter.Registry
 }
@@ -254,6 +255,20 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /linter-findings/query", s.redirectProdLinter(s.handleLinterQuery))
 	s.mux.HandleFunc("GET /linter-findings/vuln/{bug_id}", s.redirectProdLinter(s.handleLinterVuln))
 	s.mux.HandleFunc("GET /linter-findings/{source}", s.redirectProdLinter(s.handleLinterFindings))
+
+	s.registerTriageRoutes()
+}
+
+func (s *Server) registerTriageRoutes() {
+	if s.config.DisableTriage {
+		// Reserve single-segment paths so /{potential_vuln_id} doesn't
+		// redirect them to a vulnerability search. Other paths already 404.
+		s.mux.HandleFunc("GET /login", s.RenderNotFound)
+		s.mux.HandleFunc("GET /logout", s.RenderNotFound)
+		s.mux.HandleFunc("GET /triage", s.RenderNotFound)
+
+		return
+	}
 
 	// Triage workflow (protected by Google OAuth account authentication)
 	s.mux.HandleFunc("GET /triage", s.requireGoogleAccount(s.handleTriagePage))

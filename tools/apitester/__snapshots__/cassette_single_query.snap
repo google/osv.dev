@@ -4100,6 +4100,7 @@
         "ALSA-2026:80511",
         "ALSA-2026:92368",
         "SUSE-SU-2026:25173-1",
+        "SUSE-SU-2026:25487-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
@@ -4171,6 +4172,7 @@
         "SUSE-SU-2026:22709-1",
         "SUSE-SU-2026:22889-1",
         "SUSE-SU-2026:25173-1",
+        "SUSE-SU-2026:25487-1",
         "SUSE-SU-2026:2925-1",
         "SUSE-SU-2026:2926-1",
         "SUSE-SU-2026:3043-1",
@@ -4228,6 +4230,144 @@
         {
           "type": "CVSS_V3",
           "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-124332",
+      "summary": "Schannel user-specified TLS 1.3 is ignored in old Windows",
+      "details": "In old versions of Windows, libcurl with Schannel may ignore a user-specified\nTLS 1.3 minimum version requirement.\n\nIn Windows 10 and earlier, and in Windows Server 2019 and earlier, when\nlibcurl is built to use the native Windows TLS backend Schannel, and when\n`CURLOPT_SSLVERSION` or `CURLOPT_PROXY_SSLVERSION` is set to\n`CURL_SSLVERSION_TLSv1_3` without a maximum TLS version also set (or the\ncommand line tool's --tlsv1.3 without a maximum TLS version also set), then\nWindows Schannel attempts to negotiate the connection with any version of TLS\nthat is supported by Windows.\n\nThe most likely scenario here is that Schannel makes the connection with TLS\n1.2, but it may choose any other TLS version that it supports.",
+      "aliases": ["CURL-CVE-2026-124332"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-19T08:09:18.607Z",
+      "database_specific": "<Any value>",
+      "references": [
+        {"type": "WEB", "url": "https://curl.se/docs/CVE-2026-124332.html"},
+        {"type": "WEB", "url": "https://curl.se/docs/CVE-2026-124332.json"},
+        {
+          "type": "ADVISORY",
+          "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/124xxx/CVE-2026-124332.json"
+        },
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-124332"
+        },
+        {"type": "REPORT", "url": "https://github.com/curl/curl/issues/23759"}
+      ],
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl",
+              "events": [
+                {"introduced": "3163ec065643ba20709f190111f42c3e1fe95273"},
+                {"last_affected": "196677150f711a96c38ed123e621f1d4e995b2e5"}
+              ],
+              "database_specific": "<Any value>"
+            }
+          ],
+          "versions": 76,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-124334",
+      "summary": "SCP upload failure ignored",
+      "details": "With the libssh2 backend, an on-path attacker who holds no keys can cut the\nend off an SCP upload while curl `-T` still exits 0 and `curl_easy_perform()`\nreturns CURLE_OK, even with host key verification on.",
+      "aliases": ["CURL-CVE-2026-124334"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-19T08:10:26.711Z",
+      "database_specific": "<Any value>",
+      "references": [
+        {"type": "WEB", "url": "https://curl.se/docs/CVE-2026-124334.html"},
+        {"type": "WEB", "url": "https://curl.se/docs/CVE-2026-124334.json"},
+        {
+          "type": "ADVISORY",
+          "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/124xxx/CVE-2026-124334.json"
+        },
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-124334"
+        },
+        {"type": "REPORT", "url": "https://github.com/curl/curl/issues/23774"}
+      ],
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl",
+              "events": [
+                {"introduced": "3163ec065643ba20709f190111f42c3e1fe95273"},
+                {"last_affected": "ef442d58039106eee596d09dd47e2bd6aa1ec032"}
+              ],
+              "database_specific": "<Any value>"
+            }
+          ],
+          "versions": 158,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-125700",
+      "summary": "borrowed header list duphandle UAF",
+      "details": "A flaw in libcurl makes use an already freed list of headers when the transfer\nfirst sent an email over SMTP or IMAP, the header list is cleared and then the\ncurl handle is duplicated.",
+      "aliases": ["CURL-CVE-2026-125700"],
+      "modified": "<RFC3339 date with the year 2026>",
+      "published": "2026-12-19T08:11:19.215Z",
+      "database_specific": "<Any value>",
+      "references": [
+        {"type": "WEB", "url": "https://curl.se/docs/CVE-2026-125700.html"},
+        {"type": "WEB", "url": "https://curl.se/docs/CVE-2026-125700.json"},
+        {
+          "type": "ADVISORY",
+          "url": "https://github.com/CVEProject/cvelistV5/tree/main/cves/2026/125xxx/CVE-2026-125700.json"
+        },
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-125700"
+        },
+        {"type": "REPORT", "url": "https://github.com/curl/curl/issues/24144"}
+      ],
+      "affected": [
+        {
+          "ranges": [
+            {
+              "type": "GIT",
+              "repo": "https://github.com/curl/curl",
+              "events": [
+                {"introduced": "3163ec065643ba20709f190111f42c3e1fe95273"},
+                {"last_affected": "6fa1d817e5b1a00d7d0c8168091877476b499317"}
+              ],
+              "database_specific": "<Any value>"
+            }
+          ],
+          "versions": 32,
+          "database_specific": "<Any value>"
+        }
+      ],
+      "schema_version": "1.9.3",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
         }
       ]
     },
@@ -4309,6 +4449,7 @@
       "related": [
         "ALSA-2026:102194",
         "SUSE-SU-2026:25173-1",
+        "SUSE-SU-2026:25487-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
@@ -4449,6 +4590,7 @@
       "published": "2026-09-06T17:47:43.523Z",
       "related": [
         "SUSE-SU-2026:25173-1",
+        "SUSE-SU-2026:25487-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
@@ -5306,6 +5448,7 @@
       "published": "2026-09-06T17:49:35.050Z",
       "related": [
         "SUSE-SU-2026:25173-1",
+        "SUSE-SU-2026:25487-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",
@@ -5672,6 +5815,7 @@
         "ALSA-2026:92368",
         "ALSA-2026:92907",
         "SUSE-SU-2026:25173-1",
+        "SUSE-SU-2026:25487-1",
         "SUSE-SU-2026:4954-1",
         "SUSE-SU-2026:5068-1",
         "SUSE-SU-2026:5069-1",

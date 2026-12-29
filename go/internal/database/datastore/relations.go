@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"strings"
 
 	"cloud.google.com/go/datastore"
 	"github.com/google/osv.dev/go/internal/models"
@@ -129,43 +128,25 @@ func (s *RelationsStore) GetUpstreamHierarchy(ctx context.Context, id string) (*
 	return nil, fmt.Errorf("failed to unmarshal upstream hierarchy JSON: %w", err)
 }
 
-const maxDownstreamsPerPrefix = 100
-
 func (s *RelationsStore) GetDownstreamHierarchy(ctx context.Context, id string) (*models.Hierarchy, error) {
-	// Read one extra ID to distinguish a complete prefix from a truncated one.
-	const pageSize = maxDownstreamsPerPrefix + 1
-	base := datastore.NewQuery("UpstreamGroup").FilterField("upstream_ids", "=", id).
-		Order("db_id").Limit(pageSize)
-	q := base
-	downstreams := make(map[string][]string)
-	for {
-		var groups []UpstreamGroup
-		if _, err := s.client.GetAll(ctx, q, &groups); err != nil {
-			return nil, fmt.Errorf("failed to query downstream groups: %w", err)
-		}
-		before := len(downstreams)
-		for _, g := range groups {
-			vulnID := g.VulnID
-			if vulnID == "" && g.Key != nil {
-				vulnID = g.Key.Name
-			}
-			if vulnID != "" {
-				downstreams[vulnID] = g.UpstreamIDs
-			}
-		}
-		if len(groups) < pageSize {
-			break
-		}
+	var groups []UpstreamGroup
+	q := datastore.NewQuery("UpstreamGroup").FilterField("upstream_ids", "=", id)
+	_, err := s.client.GetAll(ctx, q, &groups)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query downstream groups: %w", err)
+	}
+	if len(groups) == 0 {
+		return nil, models.ErrNotFound
+	}
 
-		last := groups[len(groups)-1].VulnID
-		prefix := models.VulnIDPrefix(last)
-		if len(downstreams)-before == pageSize && strings.HasPrefix(groups[0].VulnID, prefix+"-") {
-			// An entire page of distinct IDs shares this prefix. Seek past
-			// all of "CGA-..." to "CGA." (the byte after '-') without
-			// skipping other prefixes such as "CGA2-".
-			q = base.FilterField("db_id", ">=", prefix+".")
-		} else {
-			q = base.FilterField("db_id", ">", last)
+	downstreams := make(map[string][]string, len(groups))
+	for _, g := range groups {
+		vulnID := g.VulnID
+		if vulnID == "" && g.Key != nil {
+			vulnID = g.Key.Name
+		}
+		if vulnID != "" {
+			downstreams[vulnID] = g.UpstreamIDs
 		}
 	}
 
@@ -254,31 +235,41 @@ func ComputeUpstreamHierarchy(targetID string, rawHierarchy map[string][]string)
 	}, nil
 }
 
-// ComputeDownstreamHierarchy computes a directed downstream hierarchy given downstream bug IDs and their upstream lists.
+const maxDownstreamsPerPrefix = 100
+
+// downstreamPreview returns nil when every prefix fits. Otherwise, show a flat
+// list because omitted intermediates could make a partial hierarchy misleading.
+func downstreamPreview(downstreams map[string][]string, limit int) *models.Hierarchy {
+	if len(downstreams) <= limit {
+		return nil
+	}
+
+	counts := make(map[string]int)
+	preview := &models.Hierarchy{TruncatedPrefixes: make(map[string]bool)}
+	for _, id := range slices.Sorted(maps.Keys(downstreams)) {
+		prefix := models.VulnIDPrefix(id)
+		if counts[prefix] == limit {
+			preview.TruncatedPrefixes[prefix] = true
+			continue
+		}
+		counts[prefix]++
+		preview.Roots = append(preview.Roots, id)
+	}
+	if len(preview.TruncatedPrefixes) == 0 {
+		return nil
+	}
+
+	return preview
+}
+
+// ComputeDownstreamHierarchy returns a downstream hierarchy or a bounded preview.
 func ComputeDownstreamHierarchy(targetID string, downstreams map[string][]string) (*models.Hierarchy, error) {
 	if len(downstreams) == 0 {
 		return nil, models.ErrNotFound
 	}
 
-	if len(downstreams) > maxDownstreamsPerPrefix {
-		// A prefix may span pages, and the dev server supplies the full map.
-		// Keep the same deterministic preview regardless of page boundaries.
-		counts := make(map[string]int)
-		truncated := make(map[string]bool)
-		var ids []string
-		for _, id := range slices.Sorted(maps.Keys(downstreams)) {
-			prefix := models.VulnIDPrefix(id)
-			if counts[prefix] == maxDownstreamsPerPrefix {
-				truncated[prefix] = true
-				continue
-			}
-			counts[prefix]++
-			ids = append(ids, id)
-		}
-		if len(truncated) != 0 {
-			// Omitted intermediates would make a partial DAG misleading.
-			return &models.Hierarchy{Roots: ids, TruncatedPrefixes: truncated}, nil
-		}
+	if preview := downstreamPreview(downstreams, maxDownstreamsPerPrefix); preview != nil {
+		return preview, nil
 	}
 
 	downstreamMap := make(map[string][]string)

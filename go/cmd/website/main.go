@@ -160,6 +160,7 @@ func run() error {
 		RequestTimeout:       requestTimeout,
 		RedirectLinterToTest: redirectLinterToTest,
 		DisableTriage:        disableTriage,
+		CacheTemplates:       true,
 		Auth: website.AuthConfig{
 			ClientID:     os.Getenv("GOOGLE_OAUTH_CLIENT_ID"),
 			ClientSecret: os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET"),

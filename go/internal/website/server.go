@@ -17,6 +17,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/osv.dev/go/internal/linter"
@@ -39,6 +40,10 @@ type Config struct {
 	DisableTriage        bool
 	LinterCacheTTL       time.Duration
 	LinterSuppressions   *linter.Registry
+	// CacheTemplates keeps each page's templates once parsed, instead of
+	// reading them from StaticFS on every request. Leave it false to see
+	// template changes without restarting the server.
+	CacheTemplates bool
 }
 
 type Stores struct {
@@ -59,6 +64,9 @@ type Server struct {
 	stores    Stores
 	linterIdx *linterIndex
 	secretKey []byte
+	// templates maps the file names of a page to its parsed
+	// *template.Template. It is only used if Config.CacheTemplates is set.
+	templates sync.Map
 }
 
 type responseLogger struct {
@@ -293,20 +301,8 @@ func (s *Server) renderTemplates(w http.ResponseWriter, r *http.Request, status 
 		return
 	}
 
-	templateDir := s.config.TemplateDir
-
-	paths := make([]string, len(files))
-	for i, f := range files {
-		paths[i] = path.Join(templateDir, f)
-	}
-	funcMap := template.FuncMap{
-		"hasPrefix": strings.HasPrefix,
-		"add":       func(a, b int) int { return a + b },
-		"sub":       func(a, b int) int { return a - b },
-	}
-
 	entryName := path.Base(files[0])
-	tmpl, err := template.New(entryName).Funcs(funcMap).ParseFS(s.config.StaticFS, paths...)
+	tmpl, err := s.parseTemplates(files)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to parse template", slog.String("page", entryName), slog.Any("error", err))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -327,6 +323,36 @@ func (s *Server) renderTemplates(w http.ResponseWriter, r *http.Request, status 
 	if _, err := buf.WriteTo(w); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to write rendered template response", slog.String("page", entryName), slog.Any("error", err))
 	}
+}
+
+// parseTemplates returns the templates of files, relative to config.TemplateDir,
+// with the first file as the entry template.
+func (s *Server) parseTemplates(files []string) (*template.Template, error) {
+	key := strings.Join(files, ",")
+	if s.config.CacheTemplates {
+		if tmpl, ok := s.templates.Load(key); ok {
+			return tmpl.(*template.Template), nil
+		}
+	}
+
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = path.Join(s.config.TemplateDir, f)
+	}
+	funcMap := template.FuncMap{
+		"hasPrefix": strings.HasPrefix,
+		"add":       func(a, b int) int { return a + b },
+		"sub":       func(a, b int) int { return a - b },
+	}
+
+	tmpl, err := template.New(path.Base(files[0])).Funcs(funcMap).ParseFS(s.config.StaticFS, paths...)
+	if err != nil || !s.config.CacheTemplates {
+		return tmpl, err
+	}
+	// Keep the first one stored if another request parsed the same files.
+	cached, _ := s.templates.LoadOrStore(key, tmpl)
+
+	return cached.(*template.Template), nil
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, pageFile string, status int, data any) {

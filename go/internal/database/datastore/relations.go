@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
+	"strings"
 
 	"cloud.google.com/go/datastore"
 	"github.com/google/osv.dev/go/internal/models"
@@ -127,25 +129,43 @@ func (s *RelationsStore) GetUpstreamHierarchy(ctx context.Context, id string) (*
 	return nil, fmt.Errorf("failed to unmarshal upstream hierarchy JSON: %w", err)
 }
 
-func (s *RelationsStore) GetDownstreamHierarchy(ctx context.Context, id string) (*models.Hierarchy, error) {
-	var groups []UpstreamGroup
-	q := datastore.NewQuery("UpstreamGroup").FilterField("upstream_ids", "=", id)
-	_, err := s.client.GetAll(ctx, q, &groups)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query downstream groups: %w", err)
-	}
-	if len(groups) == 0 {
-		return nil, models.ErrNotFound
-	}
+const maxDownstreamsPerPrefix = 100
 
-	downstreams := make(map[string][]string, len(groups))
-	for _, g := range groups {
-		vulnID := g.VulnID
-		if vulnID == "" && g.Key != nil {
-			vulnID = g.Key.Name
+func (s *RelationsStore) GetDownstreamHierarchy(ctx context.Context, id string) (*models.Hierarchy, error) {
+	// Read one extra ID to distinguish a complete prefix from a truncated one.
+	const pageSize = maxDownstreamsPerPrefix + 1
+	base := datastore.NewQuery("UpstreamGroup").FilterField("upstream_ids", "=", id).
+		Order("db_id").Limit(pageSize)
+	q := base
+	downstreams := make(map[string][]string)
+	for {
+		var groups []UpstreamGroup
+		if _, err := s.client.GetAll(ctx, q, &groups); err != nil {
+			return nil, fmt.Errorf("failed to query downstream groups: %w", err)
 		}
-		if vulnID != "" {
-			downstreams[vulnID] = g.UpstreamIDs
+		before := len(downstreams)
+		for _, g := range groups {
+			vulnID := g.VulnID
+			if vulnID == "" && g.Key != nil {
+				vulnID = g.Key.Name
+			}
+			if vulnID != "" {
+				downstreams[vulnID] = g.UpstreamIDs
+			}
+		}
+		if len(groups) < pageSize {
+			break
+		}
+
+		last := groups[len(groups)-1].VulnID
+		prefix := models.VulnIDPrefix(last)
+		if len(downstreams)-before == pageSize && strings.HasPrefix(groups[0].VulnID, prefix+"-") {
+			// An entire page of distinct IDs shares this prefix. Seek past
+			// all of "CGA-..." to "CGA." (the byte after '-') without
+			// skipping other prefixes such as "CGA2-".
+			q = base.FilterField("db_id", ">=", prefix+".")
+		} else {
+			q = base.FilterField("db_id", ">", last)
 		}
 	}
 
@@ -238,6 +258,27 @@ func ComputeUpstreamHierarchy(targetID string, rawHierarchy map[string][]string)
 func ComputeDownstreamHierarchy(targetID string, downstreams map[string][]string) (*models.Hierarchy, error) {
 	if len(downstreams) == 0 {
 		return nil, models.ErrNotFound
+	}
+
+	if len(downstreams) > maxDownstreamsPerPrefix {
+		// A prefix may span pages, and the dev server supplies the full map.
+		// Keep the same deterministic preview regardless of page boundaries.
+		counts := make(map[string]int)
+		truncated := make(map[string]bool)
+		var ids []string
+		for _, id := range slices.Sorted(maps.Keys(downstreams)) {
+			prefix := models.VulnIDPrefix(id)
+			if counts[prefix] == maxDownstreamsPerPrefix {
+				truncated[prefix] = true
+				continue
+			}
+			counts[prefix]++
+			ids = append(ids, id)
+		}
+		if len(truncated) != 0 {
+			// Omitted intermediates would make a partial DAG misleading.
+			return &models.Hierarchy{Roots: ids, TruncatedPrefixes: truncated}, nil
+		}
 	}
 
 	downstreamMap := make(map[string][]string)

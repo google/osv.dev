@@ -132,6 +132,12 @@ indexes:
       - name: coarse_min
       - name: coarse_max
 
+  # Page through downstream IDs in prefix order on vulnerability pages.
+  - kind: UpstreamGroup
+    properties:
+      - name: upstream_ids
+      - name: db_id
+
   # Indexes for website /list search
   - kind: ListedVulnerability
     properties:

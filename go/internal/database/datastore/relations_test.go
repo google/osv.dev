@@ -3,6 +3,8 @@ package datastore
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -518,6 +520,64 @@ func TestRelationsStore_GetUpstreamHierarchy(t *testing.T) {
 	missing, err := store.GetUpstreamHierarchy(ctx, "NON-EXISTENT")
 	if !errors.Is(err, models.ErrNotFound) || missing != nil {
 		t.Errorf("expected ErrNotFound for non-existent; got %v, %v", missing, err)
+	}
+}
+
+func TestDownstreamPrefixLimit(t *testing.T) {
+	ctx := t.Context()
+	client := testutils.MustNewDatastoreClientForTesting(t)
+	store := NewRelationsStore(client)
+	const target = "GO-1"
+
+	// Insert in reverse order. The first page straddles prefixes, two large
+	// groups overflow, and CGA2 must not be skipped when seeking past CGA-.
+	var keys []*datastore.Key
+	var groups []UpstreamGroup
+	var wantIDs []string
+	for _, tc := range []struct {
+		prefix string
+		count  int
+	}{
+		{"MINI", maxDownstreamsPerPrefix + 1},
+		{"ECHO", 1},
+		{"CGA2", 1},
+		{"CGA", 3 * maxDownstreamsPerPrefix},
+		{"ALSA", 2},
+	} {
+		for n := tc.count; n > 0; n-- {
+			id := fmt.Sprintf("%s-%03d", tc.prefix, n)
+			keys = append(keys, datastore.IncompleteKey("UpstreamGroup", nil))
+			groups = append(groups, UpstreamGroup{VulnID: id, UpstreamIDs: []string{target}})
+			if n <= maxDownstreamsPerPrefix {
+				wantIDs = append(wantIDs, id)
+			}
+		}
+	}
+	if _, err := client.PutMulti(ctx, keys, groups); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(wantIDs)
+	want := &models.Hierarchy{Roots: wantIDs, TruncatedPrefixes: map[string]bool{"CGA": true, "MINI": true}}
+	got, err := store.GetDownstreamHierarchy(ctx, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("downstream preview mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestDownstreamExactLimitPreservesHierarchy(t *testing.T) {
+	downstreams := map[string][]string{"ECHO-1": {"GO-1", "CGA-001"}}
+	for n := 1; n <= maxDownstreamsPerPrefix; n++ {
+		downstreams[fmt.Sprintf("CGA-%03d", n)] = []string{"GO-1"}
+	}
+	got, err := ComputeDownstreamHierarchy("GO-1", downstreams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.TruncatedPrefixes) != 0 || len(got.Roots) != maxDownstreamsPerPrefix || !slices.Equal(got.Graph["CGA-001"], []string{"ECHO-1"}) {
+		t.Errorf("expected a complete graph with the nested ECHO record, got %+v", got)
 	}
 }
 

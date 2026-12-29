@@ -165,7 +165,7 @@ func newTestServer(t *testing.T, cfg website.Config) *website.Server {
 	if cfg.Stores.Triage == nil {
 		cfg.Stores.Triage = mockTriageStore{}
 	}
-	if !cfg.DisableTriage && !cfg.Auth.BypassOAuth && cfg.Auth.ClientID == "" && cfg.Auth.ClientSecret == "" {
+	if !cfg.Auth.BypassOAuth && cfg.Auth.ClientID == "" && cfg.Auth.ClientSecret == "" {
 		cfg.Auth.BypassOAuth = true
 	}
 	srv, err := website.NewServer(cfg)
@@ -744,20 +744,6 @@ func TestVulnerabilityJSON(t *testing.T) {
 			t.Errorf("expected status 404 Not Found, got %d", rec.Code)
 		}
 	})
-}
-
-func TestDisabledTriageRoutes(t *testing.T) {
-	t.Parallel()
-	srv := newTestServer(t, website.Config{DisableTriage: true})
-	for _, path := range []string{"/login", "/logout", "/auth/callback", "/triage", "/triage/", "/triage/proxy"} {
-		for _, method := range []string{http.MethodGet, http.MethodHead} {
-			rec := httptest.NewRecorder()
-			srv.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
-			if rec.Code != http.StatusNotFound {
-				t.Errorf("%s %s: got status %d, want 404", method, path, rec.Code)
-			}
-		}
-	}
 }
 
 func TestAuthEndpoints(t *testing.T) {

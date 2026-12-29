@@ -237,39 +237,31 @@ func ComputeUpstreamHierarchy(targetID string, rawHierarchy map[string][]string)
 
 const maxDownstreamsPerPrefix = 100
 
-// downstreamPreview returns nil when every prefix fits. Otherwise, show a flat
-// list because omitted intermediates could make a partial hierarchy misleading.
-func downstreamPreview(downstreams map[string][]string, limit int) *models.Hierarchy {
-	if len(downstreams) <= limit {
-		return nil
-	}
-
-	counts := make(map[string]int)
-	preview := &models.Hierarchy{TruncatedPrefixes: make(map[string]bool)}
-	for _, id := range slices.Sorted(maps.Keys(downstreams)) {
-		prefix := models.VulnIDPrefix(id)
-		if counts[prefix] == limit {
-			preview.TruncatedPrefixes[prefix] = true
-			continue
-		}
-		counts[prefix]++
-		preview.Roots = append(preview.Roots, id)
-	}
-	if len(preview.TruncatedPrefixes) == 0 {
-		return nil
-	}
-
-	return preview
+// ComputeDownstreamHierarchy limits each ID prefix before comparing downstream pairs.
+func ComputeDownstreamHierarchy(targetID string, downstreams map[string][]string) (*models.Hierarchy, error) {
+	return computeDownstreamHierarchy(targetID, downstreams, maxDownstreamsPerPrefix)
 }
 
-// ComputeDownstreamHierarchy returns a downstream hierarchy or a bounded preview.
-func ComputeDownstreamHierarchy(targetID string, downstreams map[string][]string) (*models.Hierarchy, error) {
+func computeDownstreamHierarchy(targetID string, downstreams map[string][]string, limit int) (*models.Hierarchy, error) {
 	if len(downstreams) == 0 {
 		return nil, models.ErrNotFound
 	}
 
-	if preview := downstreamPreview(downstreams, maxDownstreamsPerPrefix); preview != nil {
-		return preview, nil
+	truncated := false
+	if len(downstreams) > limit {
+		// Sort before selecting so the same records are shown on every request.
+		counts := make(map[string]int)
+		selected := make(map[string][]string)
+		for _, id := range slices.Sorted(maps.Keys(downstreams)) {
+			prefix := models.VulnIDPrefix(id)
+			if counts[prefix] == limit {
+				truncated = true
+				continue
+			}
+			counts[prefix]++
+			selected[id] = downstreams[id]
+		}
+		downstreams = selected
 	}
 
 	downstreamMap := make(map[string][]string)
@@ -325,7 +317,8 @@ func ComputeDownstreamHierarchy(targetID string, downstreams map[string][]string
 	}
 
 	return &models.Hierarchy{
-		Roots: roots,
-		Graph: downstreamMap,
+		Roots:     roots,
+		Graph:     downstreamMap,
+		Truncated: truncated,
 	}, nil
 }

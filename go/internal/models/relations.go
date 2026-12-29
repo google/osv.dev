@@ -23,11 +23,9 @@ type GetUpstreamResult struct {
 
 // Hierarchy represents a computed Directed Acyclic Graph of upstream or downstream vulnerability relationships.
 type Hierarchy struct {
-	Roots []string            // Root nodes where hierarchy rendering starts
-	Graph map[string][]string // Adjacency map: Parent ID -> Child IDs
-	// When truncated, Roots lists the selected downstream IDs without inferring
-	// parent-child relationships from an incomplete set. Graph is nil.
-	TruncatedPrefixes map[string]bool
+	Roots     []string            // Root nodes where hierarchy rendering starts
+	Graph     map[string][]string // Adjacency map: Parent ID -> Child IDs
+	Truncated bool                // Some downstream records were omitted before computing the hierarchy.
 }
 
 // VulnIDPrefix groups IDs by the text before the first hyphen.
@@ -54,7 +52,7 @@ type RelationsStore interface {
 	// GetUpstreamHierarchy retrieves the computed upstream DAG for a vulnerability.
 	// Returns ErrNotFound if no upstream hierarchy is available.
 	GetUpstreamHierarchy(ctx context.Context, id string) (*Hierarchy, error)
-	// GetDownstreamHierarchy returns the downstream DAG or a per-prefix preview for large groups.
+	// GetDownstreamHierarchy retrieves the computed downstream DAG for a vulnerability.
 	// Returns ErrNotFound if no downstream hierarchy is available.
 	GetDownstreamHierarchy(ctx context.Context, id string) (*Hierarchy, error)
 }

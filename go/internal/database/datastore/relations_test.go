@@ -329,18 +329,23 @@ func TestComputeUpstreamHierarchy(t *testing.T) {
 }
 
 func TestDownstreamLimitPerPrefix(t *testing.T) {
-	downstreams := map[string][]string{"CGA-1": nil, "CGA-2": nil, "ECHO-1": nil}
-	if got := downstreamPreview(downstreams, 2); got != nil {
-		t.Fatalf("no prefix exceeds the limit, got preview %+v", got)
+	t.Parallel()
+	downstreams := map[string][]string{
+		"CGA-1":  {"GO-1"},
+		"CGA-2":  {"GO-1"},
+		"ECHO-1": {"GO-1", "CGA-1"},
 	}
-
-	downstreams["CGA-3"] = nil
+	got, err := computeDownstreamHierarchy("GO-1", downstreams, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := &models.Hierarchy{
-		Roots:             []string{"CGA-1", "CGA-2", "ECHO-1"},
-		TruncatedPrefixes: map[string]bool{"CGA": true},
+		Roots:     []string{"CGA-1"},
+		Graph:     map[string][]string{"GO-1": {"CGA-1"}, "CGA-1": {"ECHO-1"}},
+		Truncated: true,
 	}
-	if diff := cmp.Diff(want, downstreamPreview(downstreams, 2)); diff != "" {
-		t.Errorf("downstream preview (-want +got):\n%s", diff)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("downstream hierarchy (-want +got):\n%s", diff)
 	}
 }
 

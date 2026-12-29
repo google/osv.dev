@@ -76,7 +76,27 @@ type CoarseVersioner struct {
 	EmptyAs       *string        // If not nil, treats empty parts as the given string instead of removing them. If nil, removes them.
 }
 
-var implicitSplitRegex = regexp.MustCompile(`\d+|\D+`) // used to split on transition between letter and number
+// implicitSplit appends to dst the maximal runs of ASCII digits and of other
+// characters that s is made of, e.g. "1rc2" gives "1", "rc", "2".
+// It is equivalent to matching the regexp `\d+|\D+`, but much faster.
+func implicitSplit(dst []string, s string) []string {
+	start := 0
+	for i := 1; i < len(s); i++ {
+		if isASCIIDigit(s[i]) != isASCIIDigit(s[i-1]) {
+			dst = append(dst, s[start:i])
+			start = i
+		}
+	}
+	if s != "" {
+		dst = append(dst, s[start:])
+	}
+
+	return dst
+}
+
+func isASCIIDigit(c byte) bool {
+	return c >= '0' && c <= '9'
+}
 
 // Format converts a version string into a coarse, lexicographically comparable string.
 func (v CoarseVersioner) Format(epoch int, version string) string {
@@ -99,7 +119,7 @@ func (v CoarseVersioner) Format(epoch int, version string) string {
 				splitParts = append(splitParts, "")
 				continue
 			}
-			splitParts = append(splitParts, implicitSplitRegex.FindAllString(part, -1)...)
+			splitParts = implicitSplit(splitParts, part)
 		}
 		parts = splitParts
 	}

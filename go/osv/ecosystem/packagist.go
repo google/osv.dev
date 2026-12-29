@@ -63,8 +63,7 @@ func (e packagistEcosystem) Coarse(version string) (string, error) {
 			parts = append(parts, "")
 			continue
 		}
-		subParts := implicitSplitRegex.FindAllString(sp, -1)
-		parts = append(parts, subParts...)
+		parts = implicitSplit(parts, sp)
 	}
 
 	var comps []*big.Int

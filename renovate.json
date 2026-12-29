@@ -5,7 +5,8 @@
   ],
   "timezone": "Australia/Sydney",
   "schedule": [
-    "before 6am on wednesday"
+    "* 18-23 * * 2",
+    "* 0-8 * * 3"
   ],
   "prHourlyLimit": 0,
   "prConcurrentLimit": 20,
@@ -22,7 +23,7 @@
     "enabled": true,
     "schedule": [
       "* 18-23 * * 2",
-      "* 0-9 * * 3"
+      "* 0-8 * * 3"
     ]
   },
   "git-submodules": {

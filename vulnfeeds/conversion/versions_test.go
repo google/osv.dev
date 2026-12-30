@@ -537,6 +537,16 @@ func TestExtractGitCommit(t *testing.T) {
 			},
 		},
 		{
+			description:     "Valid GitHub commit URL with .diff extension",
+			inputLink:       "https://github.com/dasgarner/xibo-cms/commit/a81044e6ccdd92cc967e34c125bd8162432e51bc.diff",
+			inputCommitType: models.Fixed,
+			expectedAffectedCommit: models.AffectedCommit{
+				Repo:   "https://github.com/dasgarner/xibo-cms",
+				Fixed:  "a81044e6ccdd92cc967e34c125bd8162432e51bc",
+				Source: models.VersionSourceRefsCommit,
+			},
+		},
+		{
 			description:     "Undesired GitHub PR commit URL",
 			inputLink:       "https://github.com/OpenZeppelin/cairo-contracts/pull/542/commits/6d4cb750478fca2fd916f73297632f899aca9299",
 			inputCommitType: models.Fixed,
@@ -555,6 +565,16 @@ func TestExtractGitCommit(t *testing.T) {
 		{
 			description:     "Valid GitLab commit URL with .patch extension",
 			inputLink:       "https://gitlab.com/muttmua/mutt/-/commit/452ee330e094bfc7c9a68555e5152b1826534555.patch",
+			inputCommitType: models.Fixed,
+			expectedAffectedCommit: models.AffectedCommit{
+				Repo:   "https://gitlab.com/muttmua/mutt",
+				Fixed:  "452ee330e094bfc7c9a68555e5152b1826534555",
+				Source: models.VersionSourceRefsCommit,
+			},
+		},
+		{
+			description:     "Valid GitLab commit URL with .diff extension",
+			inputLink:       "https://gitlab.com/muttmua/mutt/-/commit/452ee330e094bfc7c9a68555e5152b1826534555.diff",
 			inputCommitType: models.Fixed,
 			expectedAffectedCommit: models.AffectedCommit{
 				Repo:   "https://gitlab.com/muttmua/mutt",

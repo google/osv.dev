@@ -1,0 +1,79 @@
+---
+version: 2
+interactions:
+    - id: 0
+      request:
+        proto: HTTP/1.1
+        proto_major: 1
+        proto_minor: 1
+        content_length: 0
+        host: gitlab.com
+        headers:
+            Accept:
+                - text/html
+        url: https://gitlab.com/muttmua/mutt/-/commit/452ee330e094bfc7c9a68555e5152b1826534555.diff
+        method: HEAD
+      response:
+        proto: HTTP/2.0
+        proto_major: 2
+        proto_minor: 0
+        content_length: -1
+        body: ""
+        headers:
+            Cache-Control:
+                - no-cache
+            Cf-Cache-Status:
+                - BYPASS
+            Cf-Ray:
+                - a72272d44e8d36f3-MEM
+            Content-Disposition:
+                - inline
+            Content-Security-Policy:
+                - 'base-uri ''self''; child-src https://www.google.com/recaptcha/ https://www.recaptcha.net/ https://www.googletagmanager.com/ns.html https://*.zuora.com/apps/PublicHostedPageLite.do https://gitlab.com/admin/ https://gitlab.com/assets/ https://gitlab.com/-/speedscope/index.html https://gitlab.com/-/sandbox/ ''self'' https://gitlab.com/assets/ blob: data:; connect-src ''self'' https://gitlab.com wss://gitlab.com https://sentry.gitlab.net https://new-sentry.gitlab.net https://customers.gitlab.com https://snowplow.trx.gitlab.net https://snowplowprd.trx.gitlab.net https://sourcegraph.com https://collector.prd-278964.gl-product-analytics.com https://analytics.gitlab.com snowplowprd.trx.gitlab.net; default-src ''self''; font-src ''self''; form-action ''self'' https: http:; frame-ancestors ''self''; frame-src https://www.google.com/recaptcha/ https://www.recaptcha.net/ https://www.googletagmanager.com/ns.html https://*.zuora.com/apps/PublicHostedPageLite.do https://gitlab.com/admin/ https://gitlab.com/assets/ https://gitlab.com/-/speedscope/index.html https://gitlab.com/-/sandbox/ https://www.youtube.com https://embed.figma.com https://www.figma.com; img-src ''self'' data: blob: http: https:; manifest-src ''self''; media-src ''self'' data: blob: http: https:; object-src ''none''; report-uri https://new-sentry.gitlab.net/api/4/security/?sentry_key=f5573e26de8f4293b285e556c35dfd6e&sentry_environment=gprd; script-src ''strict-dynamic'' ''self'' ''unsafe-inline'' ''unsafe-eval'' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://www.recaptcha.net/ https://apis.google.com https://*.zuora.com/apps/PublicHostedPageLite.do ''nonce-1a8DLe4XQVs5pNgUcofdVw==''; style-src ''self'' ''unsafe-inline''; worker-src ''self'' https://gitlab.com/assets/ blob: data:'
+            Content-Type:
+                - text/plain; charset=utf-8
+            Date:
+                - Wed, 30 Dec 2026 16:33:50 GMT
+            Gitlab-Lb:
+                - haproxy-main-http-us-east1-d-7879b8bc68-pwnc7
+            Gitlab-Sv:
+                - web-gke-us-east1-d
+            Nel:
+                - '{"max_age": 0}'
+            Permissions-Policy:
+                - interest-cohort=()
+            Ratelimit-Limit:
+                - "500"
+            Ratelimit-Name:
+                - throttle_unauthenticated_web
+            Ratelimit-Observed:
+                - "1"
+            Ratelimit-Remaining:
+                - "499"
+            Ratelimit-Reset:
+                - "1798648491"
+            Referrer-Policy:
+                - strict-origin-when-cross-origin
+            Server:
+                - cloudflare
+            Strict-Transport-Security:
+                - max-age=31536000
+            X-Content-Type-Options:
+                - nosniff
+            X-Frame-Options:
+                - SAMEORIGIN
+            X-Gitlab-Meta:
+                - '{"correlation_id":"a72272d44e8d36f3-MEM","version":"1"}'
+            X-Permitted-Cross-Domain-Policies:
+                - none
+            X-Request-Id:
+                - a72272d44e8d36f3-MEM
+            X-Runtime:
+                - "0.071222"
+            X-Ua-Compatible:
+                - IE=edge
+            X-Xss-Protection:
+                - 1; mode=block
+        status: 200 OK
+        code: 200
+        duration: 355.54964ms

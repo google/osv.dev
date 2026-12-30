@@ -493,7 +493,8 @@ func Commit(u string, httpClient *http.Client, cache git.RepoTagsCache) (string,
 	parsedURL.Path = strings.TrimSuffix(parsedURL.Path, "/")
 	directory, possibleCommitHash := path.Split(parsedURL.Path)
 	if strings.HasSuffix(directory, "commit/") && gitSHA1Regex.MatchString(possibleCommitHash) {
-		return strings.TrimSuffix(possibleCommitHash, ".patch"), "", models.VersionSourceRefsCommit, nil
+		possibleCommitHash = strings.TrimSuffix(strings.TrimSuffix(possibleCommitHash, ".patch"), ".diff")
+		return possibleCommitHash, "", models.VersionSourceRefsCommit, nil
 	}
 
 	// and Bitbucket.org commit URLs are similar yet slightly different:

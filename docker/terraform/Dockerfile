@@ -6,7 +6,7 @@ ARG TERRAFORM_VERSION
 WORKDIR /build/
 RUN GOBIN=$(pwd) go install github.com/hashicorp/terraform@v${TERRAFORM_VERSION}
 
-FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine@sha256:f33bd5b0a734c5728b84172a8b6d84a669b25629a7a4d782c24c57b494870334
+FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine@sha256:8fb992c4b791d5dd4d24d4ffabdcc0c30ebaed05b058ae6a4b02b6f2d3b00914
 
 COPY --from=GO_BUILD /build/terraform /usr/bin/terraform
 COPY entrypoint.bash /builder/entrypoint.bash

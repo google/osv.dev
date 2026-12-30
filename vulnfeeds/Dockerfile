@@ -39,7 +39,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 COPY . /src/
 
-FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine@sha256:f33bd5b0a734c5728b84172a8b6d84a669b25629a7a4d782c24c57b494870334 AS gcloud-alpine
+FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine@sha256:8fb992c4b791d5dd4d24d4ffabdcc0c30ebaed05b058ae6a4b02b6f2d3b00914 AS gcloud-alpine
 
 FROM gcloud-alpine AS gcloud-alpine-jq
 RUN apk --no-cache add jq
@@ -109,7 +109,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -o /app/dsa-dla-dtsa ./cmd/converters/dsa-dla-dtsa/main.go
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS debian-convert
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS debian-convert
 RUN apk add --no-cache "git>=2.54.1" ca-certificates
 # Increase the Git buffer to 500MB and disable compression to prevent timeouts
 # downgrading http to 1.1 seems to be the only thing that works
@@ -130,7 +130,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -o /app/debian-copyright-mirror ./cmd/mirrors/debian-copyright-mirror
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS debian-copyright-mirror
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS debian-copyright-mirror
 RUN apk add --no-cache xz curl tar ca-certificates
 COPY --from=debian-copyright-mirror-build /app/debian-copyright-mirror /usr/local/bin/debian-copyright-mirror
 ENTRYPOINT ["/usr/local/bin/debian-copyright-mirror"]

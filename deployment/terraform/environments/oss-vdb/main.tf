@@ -168,6 +168,43 @@ module "k8s_cron_alert" {
   notification_channel             = "projects/oss-vdb/notificationChannels/17648103713296264012"
 }
 
+resource "google_monitoring_alert_policy" "importer_deleter_refused_deletions" {
+  project      = module.osv.project_id
+  display_name = "Cronjob: importer-deleter is refusing deletions."
+  combiner     = "OR"
+  severity     = "ERROR"
+
+  conditions {
+    display_name = "importer-deleter refused deletions for a source > 0"
+    condition_prometheus_query_language {
+      query               = "max by (source) (osv_deleter_refused_deletions) > 0"
+      duration            = "64800s"
+      evaluation_interval = "300s"
+      alert_rule          = "AlwaysOn"
+      rule_group          = "cronjob importer-deleter"
+    }
+  }
+
+  alert_strategy {
+    # custommetrics resets the GaugeVec once a source clears, so the series stops reporting rather than dropping to 0.
+    auto_close = "3600s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      `importer-deleter` has refused to delete records for source `$${metric.label.source}` because the missing count exceeded `--delete-threshold-pct` (2%) for more than 18 hours (3+ consecutive 6-hour runs).
+
+      Inspect the refusal log entry before overriding the threshold:
+      `resource.labels.container_name="importer-deleter" jsonPayload.source="$${metric.label.source}" severity=ERROR`
+
+      Verify with the upstream source whether the removals are intentional rather than an outage or feed bug. Once confirmed, run a one-off `importer-deleter` job with a higher `--delete-threshold-pct` to clear the backlog.
+    EOT
+  }
+
+  notification_channels = ["projects/oss-vdb/notificationChannels/17648103713296264012"]
+}
+
 # Monitoring (Grafana / GMP) static Ingress IP for monitoring.osv.dev
 resource "google_compute_global_address" "grafana_ingress_ip" {
   project = "oss-vdb"

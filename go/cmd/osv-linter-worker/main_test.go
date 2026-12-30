@@ -1,10 +1,18 @@
 package main
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/crc32"
 	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +26,7 @@ type fakeImportFindingsStore struct {
 
 	mu          sync.Mutex
 	existing    map[string]*internalmodels.ImportFinding
+	existingGCS map[string]uint32
 	uploadedGCS map[string][]byte
 	deletedGCS  []string
 }
@@ -77,8 +86,8 @@ func (s *fakeImportFindingsStore) DeleteMulti(_ context.Context, bugIDs []string
 	return nil
 }
 
-func (s *fakeImportFindingsStore) ListResultSources(_ context.Context) ([]string, error) {
-	return nil, nil
+func (s *fakeImportFindingsStore) ListResultSources(_ context.Context) (map[string]uint32, error) {
+	return s.existingGCS, nil
 }
 
 func (s *fakeImportFindingsStore) UploadResult(_ context.Context, source string, data []byte) error {
@@ -163,7 +172,12 @@ func TestProcessLinterResult_HybridSuppressions(t *testing.T) {
 		]
 	}`
 
-	err := processLinterResult(context.Background(), store, []byte(linterJSON), prefixToSource, linter.DefaultRegistry(), false)
+	results, err := decodeLinterOutput(strings.NewReader(linterJSON))
+	if err != nil {
+		t.Fatalf("decodeLinterOutput failed: %v", err)
+	}
+
+	err = processLinterResult(t.Context(), store, results, prefixToSource, linter.DefaultRegistry(), false)
 	if err != nil {
 		t.Fatalf("processLinterResult failed: %v", err)
 	}
@@ -317,5 +331,125 @@ func TestResolveConfig(t *testing.T) {
 				t.Errorf("resolveConfig() = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestUnzip(t *testing.T) {
+	tmp := t.TempDir()
+	writeZip := func(name string, entries map[string]string) string {
+		p := filepath.Join(tmp, name)
+		f, err := os.Create(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw := zip.NewWriter(f)
+		for k, v := range entries {
+			if w, err := zw.Create(k); err != nil {
+				t.Fatal(err)
+			} else if _, err := w.Write([]byte(v)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := errors.Join(zw.Close(), f.Close()); err != nil {
+			t.Fatal(err)
+		}
+
+		return p
+	}
+
+	want := map[string]string{"./": "", "empty-dir/": ""}
+	for i := range 16 {
+		want[fmt.Sprintf("eco%d/VULN-%02d.json", i%2, i)] = fmt.Sprintf(`{"id":"VULN-%02d"}`, i)
+	}
+	dest := filepath.Join(tmp, "out")
+	if err := unzip(t.Context(), writeZip("all.zip", want), dest); err != nil {
+		t.Fatalf("unzip() error: %v", err)
+	}
+	for name, content := range want {
+		p := filepath.Join(dest, name)
+		if strings.HasSuffix(name, "/") {
+			if info, err := os.Stat(p); err != nil || !info.IsDir() {
+				t.Fatalf("expected dir %q (err=%v)", name, err)
+			}
+
+			continue
+		}
+		if got, err := os.ReadFile(p); err != nil || string(got) != content {
+			t.Fatalf("extracted %q = %q (err=%v), want %q", name, string(got), err, content)
+		}
+	}
+	for _, bad := range []string{"../escaped.json", "/abs.json"} {
+		if err := unzip(t.Context(), writeZip("bad.zip", map[string]string{bad: "x"}), filepath.Join(tmp, "badout")); err == nil {
+			t.Fatalf("unzip(%q) succeeded, want error", bad)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "escaped.json")); !os.IsNotExist(err) {
+		t.Fatal("traversal zip created escaped file")
+	}
+}
+
+func TestUploadRecordToStore_SkipUnchangedCRC32C(t *testing.T) {
+	unchanged := []linterFinding{{Code: "SCH:001", Message: "same"}}
+	unchangedBytes, err := json.MarshalIndent(map[string][]linterFinding{"tmp/UNCHANGED-1.json": unchanged}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stalePath := filepath.Join(linterResultDir, "stale", "result.json")
+	store := newFakeImportFindingsStore(nil)
+	store.existingGCS = map[string]uint32{
+		filepath.Join(linterResultDir, "unchanged", "result.json"): crc32.Checksum(unchangedBytes, castagnoliTable),
+		filepath.Join(linterResultDir, "changed", "result.json"):   12345,
+		stalePath: 99999,
+	}
+	results := map[string][]linterFinding{
+		"tmp/UNCHANGED-1.json": unchanged,
+		"tmp/CHANGED-1.json":   {{Code: "REC:001", Message: "updated"}},
+	}
+	prefixes := sortPrefixesLongestFirst(map[string]string{"UNCHANGED-": "unchanged", "CHANGED-": "changed"})
+
+	if err := uploadRecordToStore(t.Context(), store, results, prefixes, false); err != nil {
+		t.Fatalf("uploadRecordToStore() error: %v", err)
+	}
+	if _, ok := store.uploadedGCS["unchanged"]; ok {
+		t.Error("expected unchanged source to be skipped")
+	}
+	if _, ok := store.uploadedGCS["changed"]; !ok {
+		t.Error("expected changed source to be uploaded")
+	}
+	if !slices.Equal(store.deletedGCS, []string{stalePath}) {
+		t.Errorf("deletedGCS = %v, want [%s]", store.deletedGCS, stalePath)
+	}
+}
+
+func TestRunAndDecodeLinter(t *testing.T) {
+	if got, err := decodeLinterOutput(strings.NewReader(`{}`)); err != nil || len(got) != 0 {
+		t.Fatalf("decodeLinterOutput({}) = %v, %v; want empty map, nil", got, err)
+	}
+	for _, in := range []string{"", "{invalid"} {
+		if _, err := decodeLinterOutput(strings.NewReader(in)); err == nil {
+			t.Errorf("decodeLinterOutput(%q) succeeded, want error", in)
+		}
+	}
+
+	tmp := t.TempDir()
+	okBin := filepath.Join(tmp, "ok.sh")
+	//nolint:gosec // G306: executable test helper script
+	if err := os.WriteFile(okBin, []byte("#!/bin/sh\nprintf '{\"tmp/GHSA-1.json\":[{\"Code\":\"REC:001\",\"Message\":\"bad\"}]}'\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := runLinter(okBin, tmp, 0)
+	if err != nil || len(got["tmp/GHSA-1.json"]) != 1 || got["tmp/GHSA-1.json"][0].Code != "REC:001" {
+		t.Fatalf("runLinter(exit 1) = %+v, %v", got, err)
+	}
+
+	failBin := filepath.Join(tmp, "fail.sh")
+	//nolint:gosec // G306: executable test helper script
+	if err := os.WriteFile(failBin, []byte("#!/bin/sh\nexit 2\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runLinter(failBin, tmp, 1); err == nil {
+		t.Fatal("runLinter(exit 2, empty stdout) succeeded, want error")
+	} else if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+		t.Errorf("expected wrapped *exec.ExitError, got %v", err)
 	}
 }

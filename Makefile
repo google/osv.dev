@@ -83,10 +83,10 @@ build-website-frontend:
 	cd website/blog && hugo --buildFuture -d ../dist/static/blog
 
 run-website: build-website-frontend ## Run local Go website against prod Datastore
-	cd go && GOOGLE_CLOUD_PROJECT=oss-vdb OSV_VULNERABILITIES_BUCKET=osv-vulnerabilities go run ./cmd/website -static-dir ../website/dist -docs-dir ../docs
+	cd go && GOOGLE_CLOUD_PROJECT=oss-vdb OSV_VULNERABILITIES_BUCKET=osv-vulnerabilities go run ./cmd/website -static-dir ../website/dist -docs-dir ../docs -cache-templates=false
 
 run-website-staging: build-website-frontend
-	cd go && GOOGLE_CLOUD_PROJECT=oss-vdb-test OSV_VULNERABILITIES_BUCKET=osv-test-vulnerabilities go run ./cmd/website -static-dir ../website/dist -docs-dir ../docs
+	cd go && GOOGLE_CLOUD_PROJECT=oss-vdb-test OSV_VULNERABILITIES_BUCKET=osv-test-vulnerabilities go run ./cmd/website -static-dir ../website/dist -docs-dir ../docs -cache-templates=false
 
 run-website-devserver: build-website-frontend ## Run local Go website development server against local mock dataset
 	cd go && go run ./cmd/website-devserver -data-dir cmd/website-devserver/testdata -static-dir ../website/dist -docs-dir ../docs
@@ -97,7 +97,7 @@ stage-website-assets: build-website-frontend
 	cp docs/osv_service_v1.swagger.json go/cmd/website/docs/
 
 run-website-prod: stage-website-assets
-	cd go && GOOGLE_CLOUD_PROJECT=oss-vdb OSV_VULNERABILITIES_BUCKET=osv-vulnerabilities go run -tags embedstatic ./cmd/website
+	cd go && GOOGLE_CLOUD_PROJECT=oss-vdb OSV_VULNERABILITIES_BUCKET=osv-vulnerabilities go run -tags embedstatic ./cmd/website -cache-templates=false
 
 
 

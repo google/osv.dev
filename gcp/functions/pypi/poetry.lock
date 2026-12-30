@@ -496,14 +496,13 @@ dotenv = ["python-dotenv"]
 
 [[package]]
 name = "functions-framework"
-version = "3.10.2"
+version = "3.10.3"
 description = "An open source FaaS (Function as a service) framework for writing portable Python functions -- brought to you by the Google Cloud Functions team."
 optional = false
 python-versions = "<4,>=3.5"
 groups = ["main"]
 files = [
-    {file = "functions_framework-3.10.2-py3-none-any.whl", hash = "sha256:f091017aff17acb21033f3934d74aff2531a32d3aa1d15d1eb41e57570f60c9a"},
-    {file = "functions_framework-3.10.2.tar.gz", hash = "sha256:a92f72fc35ead71753090787181ab96a869e609baab0ac3f1ef3a0fddfd20d48"},
+    {file = "functions_framework-3.10.3-py3-none-any.whl", hash = "sha256:7a00dfae99e2ff89d21e5823f46f841d61f86f5c4a64892c53ab60fbd9a602b5"},
 ]
 
 [package.dependencies]
@@ -743,14 +742,14 @@ libcst = ["libcst (>=0.3.10)"]
 
 [[package]]
 name = "google-cloud-secret-manager"
-version = "2.32.0"
+version = "2.34.0"
 description = "Google Cloud Secret Manager API client library"
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "google_cloud_secret_manager-2.32.0-py3-none-any.whl", hash = "sha256:74eb64fb0bcdd7369ba95b17685860900cfbd2c07a2a8c043680cb25a1197860"},
-    {file = "google_cloud_secret_manager-2.32.0.tar.gz", hash = "sha256:104635f69f094f717caf0b68adf623f0f0cf7b3236dcba12d3a503e8637017e8"},
+    {file = "google_cloud_secret_manager-2.34.0-py3-none-any.whl", hash = "sha256:e6ef56ee1965e301822b8b873df947bdbcebeb4b99e7fd7f1576dd014f80b2f6"},
+    {file = "google_cloud_secret_manager-2.34.0.tar.gz", hash = "sha256:c984bc48ae7ccdb2d2529746223c12398996e63cbe510341f56389c9897e8120"},
 ]
 
 [package.dependencies]
@@ -2043,4 +2042,4 @@ watchdog = ["watchdog (>=2.3)"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.13,<4.0"
-content-hash = "f605258764068d7085f8d6a4b2ccc9b8818aa53294de53f1c1b81bcccff31792"
+content-hash = "7f422752241efeb526bb225063b9b130a81331e9b741872ff3fe7d5ba092a181"

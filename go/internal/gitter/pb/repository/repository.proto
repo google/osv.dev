@@ -72,7 +72,8 @@ message AffectedCommitsRequest {
     bool resolve_tag_spur_fixed = 10;
     // For a LAST_AFFECTED release tag spur, additionally mark the continuation after its parent-branch fork commit as FIXED.
     bool resolve_tag_spur_last_affected = 11;
-    // Max length (in commits) of a release tag spur in this repo. Defaults to 1; must be <= 100.
+    // Max length (in commits) of a release tag spur in this repo.
+    // Valid range: [0, 100] (0 uses the default of 1; negative values are rejected).
     int32 resolve_tag_spur_max_length = 12;
 }
 

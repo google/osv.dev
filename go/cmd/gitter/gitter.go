@@ -153,6 +153,14 @@ type AffectedWalkOptions struct {
 	ResolveTagSpurMaxLength int
 }
 
+func (o AffectedWalkOptions) requiresAllBranches() bool {
+	return o.CherrypickIntroduced ||
+		o.CherrypickFixed ||
+		o.ResolveTagSpurIntroduced ||
+		o.ResolveTagSpurFixed ||
+		o.ResolveTagSpurLastAffected
+}
+
 func parseAffectedWalkOptions(body *pb.AffectedCommitsRequest) (AffectedWalkOptions, error) {
 	maxLength := int(body.GetResolveTagSpurMaxLength())
 	if maxLength < 0 || maxLength > maxResolveTagSpurLength {
@@ -697,7 +705,7 @@ func affectedCommitsHandler(w http.ResponseWriter, req *http.Request) {
 	considerAllBranches := body.GetConsiderAllBranches()
 
 	// If any of the cherrypick or tag resolution options are enabled, consider all branches must be true
-	if walkOpts.CherrypickIntroduced || walkOpts.CherrypickFixed || walkOpts.ResolveTagSpurIntroduced || walkOpts.ResolveTagSpurFixed || walkOpts.ResolveTagSpurLastAffected {
+	if walkOpts.requiresAllBranches() {
 		considerAllBranches = true
 	}
 

@@ -2625,6 +2625,24 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 			expected: []SHA1{tag0},
 		},
 		{
+			name: "FIXED on interior spur commit (spur1) with INTRODUCED on spur leaf (tag1)",
+			se: &SeparatedEvents{
+				Introduced: []string{encodeSHA1(tag1)},
+				Fixed:      []string{encodeSHA1(spur1)},
+			},
+			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			expected: []SHA1{tag1},
+		},
+		{
+			name: "LAST_AFFECTED on interior spur commit (spur1) with INTRODUCED on spur leaf (tag1)",
+			se: &SeparatedEvents{
+				Introduced:   []string{encodeSHA1(tag1)},
+				LastAffected: []string{encodeSHA1(spur1)},
+			},
+			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurLastAffected: true, ResolveTagSpurMaxLength: 5},
+			expected: []SHA1{tag1},
+		},
+		{
 			name: "Multi-commit LAST_AFFECTED (tag1) keeps spur affected and blocks main2",
 			se: &SeparatedEvents{
 				Introduced:   []string{encodeSHA1(tag0)},

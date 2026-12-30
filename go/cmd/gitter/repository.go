@@ -792,9 +792,18 @@ func (r *Repository) resolveTagSpurIntroduced(introduced, allFixes, lastAffected
 		if !ok {
 			continue
 		}
-		// Skip if forkIdx itself is in allFixes or lastAffected (e.g. INTRODUCED: tag0 with
-		// FIXED or LAST_AFFECTED on main0) so we don't emit a no-op or disconnected anchor.
-		if _, skip := skipSet[forkIdx]; skip {
+		// Skip if any commit along the spur up to and including forkIdx is in allFixes or
+		// lastAffected (e.g. FIXED or LAST_AFFECTED on an interior spur commit or main0),
+		// so we don't jump back over an intervening fix boundary onto the parent branch.
+		blocked := false
+		for curr := idx; curr != forkIdx; {
+			curr = r.commits[curr].Parents[0]
+			if _, skip := skipSet[curr]; skip {
+				blocked = true
+				break
+			}
+		}
+		if blocked {
 			continue
 		}
 		// Avoid adding duplicate fork commits (or a fork already present in introduced).

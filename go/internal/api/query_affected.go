@@ -550,6 +550,9 @@ func (s *server) runMatcher(
 		safe.Func(func(r any, stack []byte) {
 			cancel(&safe.PanicError{Value: r, Stack: stack})
 		}, func() {
+			if matchCtx.Err() != nil || ctx.Err() != nil {
+				return
+			}
 			idx := 0
 			for match, err := range matcher {
 				if matchCtx.Err() != nil {

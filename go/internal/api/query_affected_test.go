@@ -651,16 +651,38 @@ func TestQueryAffectedBatch_SizeLimitSafety(t *testing.T) {
 		t.Fatalf("QueryAffectedBatch() unexpected error: %v", err)
 	}
 
-	// Result for pkg-1 should only have VULN-1 (and not VULN-1-extra)
-	res0 := got.GetResults()[0]
-	if len(res0.GetVulns()) != 1 || res0.GetVulns()[0].GetId() != "VULN-1" {
-		t.Errorf("Result 0 expected VULN-1, got %v", res0.GetVulns())
+	// Sub-queries share batchCtx and the 10-byte limit, so whichever finishes
+	// first may cancel the sibling before it queues its first match (yielding
+	// an empty slice with startCursor). Neither may return its -extra vuln.
+	checkResult := func(idx int, res *pb.VulnerabilityList, wantID, wantCursor string) int {
+		t.Helper()
+		switch len(res.GetVulns()) {
+		case 0:
+			if res.GetNextPageToken() != startCursor {
+				t.Errorf("Result %d empty: expected next page token %q, got %q", idx, startCursor, res.GetNextPageToken())
+			}
+
+			return 0
+		case 1:
+			if res.GetVulns()[0].GetId() != wantID {
+				t.Errorf("Result %d expected %s, got %s", idx, wantID, res.GetVulns()[0].GetId())
+			}
+			if res.GetNextPageToken() != wantCursor {
+				t.Errorf("Result %d expected next page token %q, got %q", idx, wantCursor, res.GetNextPageToken())
+			}
+
+			return 1
+		default:
+			t.Errorf("Result %d expected at most 1 vuln, got %v", idx, res.GetVulns())
+
+			return len(res.GetVulns())
+		}
 	}
 
-	// Result for pkg-2 should only have VULN-2 (and not VULN-2-extra)
-	res1 := got.GetResults()[1]
-	if len(res1.GetVulns()) != 1 || res1.GetVulns()[0].GetId() != "VULN-2" {
-		t.Errorf("Result 1 expected VULN-2, got %v", res1.GetVulns())
+	totalReturned := checkResult(0, got.GetResults()[0], "VULN-1", "cursor-1") +
+		checkResult(1, got.GetResults()[1], "VULN-2", "cursor-2")
+	if totalReturned == 0 {
+		t.Errorf("Expected at least 1 vulnerability across batch results before size-limit cancellation")
 	}
 }
 

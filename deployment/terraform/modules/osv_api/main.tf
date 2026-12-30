@@ -145,7 +145,7 @@ resource "google_cloud_run_service" "api" {
         resources {
           limits = {
             "cpu"    = "1000m"
-            "memory" = "2Gi"
+            "memory" = "4Gi"
           }
         }
       }

@@ -449,6 +449,55 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Active Worker Replicas"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "Replicas"
+              },
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
           }
         ]
       },
@@ -485,10 +534,20 @@
             "type": "prometheus",
             "uid": "gmp"
           }
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "sum(max by (namespace, deployment) (kube_deployment_status_replicas_available{deployment=~\"worker.*\"})) or vector(0)",
+          "legendFormat": "Active Worker Replicas",
+          "refId": "B"
         }
       ],
-      "title": "Pub/Sub Queue Depth by Subscription",
-      "type": "timeseries"
+      "title": "Pub/Sub Queue Depth vs. Worker Active Replicas (Dual Y-Axis)",
+      "type": "timeseries",
+      "description": "Undelivered Pub/Sub messages by subscription (left axis) overlaid with available worker replicas (dashed orange step line, right axis) to verify HPA autoscaling tracks backlog spikes."
     },
     {
       "datasource": {
@@ -693,7 +752,7 @@
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -701,7 +760,7 @@
               "viz": false
             },
             "insertNulls": false,
-            "lineInterpolation": "linear",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
@@ -748,8 +807,8 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#73BF69",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "green"
                 }
               }
             ]
@@ -763,9 +822,17 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FADE2A",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
                 }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "p50 Latency"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 12
               }
             ]
           },
@@ -778,9 +845,17 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#FF9830",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "orange"
                 }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "p50 Latency"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 16
               }
             ]
           },
@@ -793,8 +868,26 @@
               {
                 "id": "color",
                 "value": {
-                  "fixedColor": "#F2495C",
-                  "mode": "fixed"
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "p50 Latency"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 10
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
                 }
               }
             ]
@@ -1143,12 +1236,170 @@
       "type": "timeseries"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "Full bucket distribution of worker task processing durations (osv_worker_record_latency_seconds_bucket), surfacing bimodal or long-tail spikes hidden by percentile lines.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 27
+      },
+      "id": 13,
+      "options": {
+        "calculate": false,
+        "cellGap": 1,
+        "color": {
+          "exponent": 0.5,
+          "fill": "dark-orange",
+          "mode": "scheme",
+          "reverse": false,
+          "scale": "exponential",
+          "scheme": "Spectral",
+          "steps": 64
+        },
+        "exemplars": {
+          "color": "rgba(255,0,255,0.7)"
+        },
+        "filterValues": {
+          "le": 1e-09
+        },
+        "legend": {
+          "show": true
+        },
+        "rowsFrame": {
+          "layout": "auto"
+        },
+        "tooltip": {
+          "mode": "single",
+          "showColorScale": false,
+          "yHistogram": true
+        },
+        "yAxis": {
+          "axisPlacement": "left",
+          "reverse": false,
+          "unit": "s"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "sum by (le) (rate(osv_worker_record_latency_seconds_bucket[$__rate_interval]))",
+          "format": "heatmap",
+          "legendFormat": "{{le}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Worker Task Latency Heatmap",
+      "type": "heatmap"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gmp"
+      },
+      "description": "Full bucket distribution of end-to-end ingestion lag from importer pickup to availability (osv_worker_importer_to_available_seconds_bucket).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 27
+      },
+      "id": 14,
+      "options": {
+        "calculate": false,
+        "cellGap": 1,
+        "color": {
+          "exponent": 0.5,
+          "fill": "dark-orange",
+          "mode": "scheme",
+          "reverse": false,
+          "scale": "exponential",
+          "scheme": "Spectral",
+          "steps": 64
+        },
+        "exemplars": {
+          "color": "rgba(255,0,255,0.7)"
+        },
+        "filterValues": {
+          "le": 1e-09
+        },
+        "legend": {
+          "show": true
+        },
+        "rowsFrame": {
+          "layout": "auto"
+        },
+        "tooltip": {
+          "mode": "single",
+          "showColorScale": false,
+          "yHistogram": true
+        },
+        "yAxis": {
+          "axisPlacement": "left",
+          "reverse": false,
+          "unit": "s"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gmp"
+          },
+          "expr": "sum by (le) (rate(osv_worker_importer_to_available_seconds_bucket[$__rate_interval]))",
+          "format": "heatmap",
+          "legendFormat": "{{le}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Importer-to-Available Latency Heatmap",
+      "type": "heatmap"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
+        "y": 35
       },
       "id": 103,
       "panels": [],
@@ -1445,7 +1696,7 @@
         "h": 11,
         "w": 24,
         "x": 0,
-        "y": 28
+        "y": 36
       },
       "id": 9,
       "options": {
@@ -1697,7 +1948,7 @@
         "h": 11,
         "w": 12,
         "x": 0,
-        "y": 39
+        "y": 47
       },
       "id": 10,
       "options": {
@@ -1851,7 +2102,7 @@
         "h": 11,
         "w": 12,
         "x": 12,
-        "y": 39
+        "y": 47
       },
       "id": 11,
       "options": {
@@ -1900,7 +2151,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 50
+        "y": 58
       },
       "id": 104,
       "panels": [],
@@ -1913,7 +2164,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 51
+        "y": 59
       },
       "id": 12,
       "options": {

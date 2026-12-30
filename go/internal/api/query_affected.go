@@ -78,6 +78,7 @@ func (s *server) QueryAffected(ctx context.Context, params *pb.QueryAffectedPara
 	estimatedSizeBytes := new(atomic.Int64)
 	vulns, nextToken, err := s.streamAndHydrate(
 		ctx,
+		matcherCtx,
 		matcherIter,
 		queryInfo.pageToken,
 		maxSingleQueryResponses,
@@ -285,6 +286,7 @@ func (s *server) QueryAffectedBatch(ctx context.Context, params *pb.QueryAffecte
 
 			vulns, nextToken, err := s.streamAndHydrate(
 				pipelineCtx,
+				batchCtx,
 				matcherIter,
 				queries[i].GetPageToken(),
 				maxBatchQueryResponses,
@@ -482,6 +484,7 @@ type hydratedResult struct {
 
 func (s *server) streamAndHydrate(
 	ctx context.Context,
+	matchCtx context.Context,
 	matcher iter.Seq2[models.MatchResult, error],
 	initialCursor string,
 	limit int,
@@ -492,7 +495,7 @@ func (s *server) streamAndHydrate(
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 
-	matchResult := s.runMatcher(ctx, matcher, initialCursor, limit, cancel)
+	matchResult := s.runMatcher(ctx, matchCtx, matcher, initialCursor, limit, cancel)
 	hydratedCh := s.hydrateParallel(ctx, matchResult.resultIDsCh, hydrate)
 	vulns, err := s.collectAndSort(ctx, hydratedCh, limit, cancel, matchCancel, estimatedSizeBytes)
 	if err != nil {
@@ -529,6 +532,7 @@ type matcherResult struct {
 // The getPageToken function will block until the matcher is finished.
 func (s *server) runMatcher(
 	ctx context.Context,
+	matchCtx context.Context,
 	matcher iter.Seq2[models.MatchResult, error],
 	startTok string,
 	limit int,
@@ -548,6 +552,9 @@ func (s *server) runMatcher(
 		}, func() {
 			idx := 0
 			for match, err := range matcher {
+				if matchCtx.Err() != nil {
+					return
+				}
 				if err != nil {
 					if osvutil.IsContextError(err) {
 						// If we timed out or been cancelled, we just return what we have.
@@ -557,25 +564,31 @@ func (s *server) runMatcher(
 
 					return
 				}
+				nextCursor := func() string { return "" }
 				if match.Cursor != nil {
-					currentCursor = match.Cursor
-				} else {
-					currentCursor = func() string { return "" }
+					nextCursor = match.Cursor
 				}
 				if !match.IsMatch {
+					currentCursor = nextCursor
 					continue
 				}
 				select {
 				case <-ctx.Done():
 					return
+				case <-matchCtx.Done():
+					return
 				case resultIDs <- matchVuln{id: match.ID, index: idx}:
+					currentCursor = nextCursor
 					idx++
 					if idx >= limit {
 						return
 					}
 				}
 			}
-			// We finished the entire query only if context was not cancelled (meaning loop finished naturally)
+			// We finished the entire query only if context was not cancelled (meaning loop finished naturally).
+			if matchCtx.Err() != nil || ctx.Err() != nil {
+				return
+			}
 			currentCursor = func() string { return "" }
 		})()
 	}()

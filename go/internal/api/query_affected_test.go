@@ -7,6 +7,7 @@ import (
 	"iter"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -395,6 +396,76 @@ func TestQueryAffected_SizeLimitSafety(t *testing.T) {
 	// The page token must remain "cursor-1"
 	if got.GetNextPageToken() != "cursor-1" {
 		t.Errorf("Expected next page token 'cursor-1', got %q", got.GetNextPageToken())
+	}
+}
+
+func TestQueryAffected_SizeLimitSafety_BufferedMatcher(t *testing.T) {
+	ctx := context.Background()
+	const total = 200
+	var matchCtxDone <-chan struct{}
+	matchCtxReady := make(chan struct{})
+	var yielded atomic.Int32
+
+	store := &mockQueryVulnStore{
+		matchPackages: func(mctx context.Context, _, _, _, _ string) iter.Seq2[models.MatchResult, error] {
+			matchCtxDone = mctx.Done()
+			close(matchCtxReady)
+
+			return func(yield func(models.MatchResult, error) bool) {
+				// Simulate datastore.Iterator draining an already-fetched batch
+				// without checking mctx.Err().
+				for i := 1; i <= total; i++ {
+					yielded.Add(1)
+					cursor := fmt.Sprintf("cursor-%d", i)
+					if !yield(models.MatchResult{
+						IsMatch: true,
+						ID:      fmt.Sprintf("VULN-%d", i),
+						Cursor:  func() string { return cursor },
+					}, nil) {
+						return
+					}
+				}
+			}
+		},
+		get: func(_ context.Context, id string) (*osvschema.Vulnerability, error) {
+			if id != "VULN-1" {
+				// Hold remaining hydration workers so runMatcher fills resultIDs
+				// and hits size-limit cancellation before draining all items.
+				<-matchCtxReady
+				<-matchCtxDone
+			}
+
+			return &osvschema.Vulnerability{Id: id, Summary: "Exceeds size limit"}, nil
+		},
+	}
+
+	s := &server{
+		vulnStore:         store,
+		responseSizeLimit: 10, // Tiny limit to trigger cancellation after VULN-1
+	}
+
+	got, err := s.QueryAffected(ctx, &pb.QueryAffectedParameters{
+		Query: &pb.Query{
+			Param:   &pb.Query_Version{Version: "1.0.0"},
+			Package: &osvschema.Package{Name: "test-pkg", Ecosystem: "npm"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("QueryAffected() unexpected error: %v", err)
+	}
+
+	// VULN-1 + up to (numParallelHydration - 1) active workers + numParallelHydration buffered + 1 in select.
+	maxExpected := 2*numParallelHydration + 1
+	if len(got.GetVulns()) > maxExpected {
+		t.Errorf("Expected at most %d vulnerabilities, got %d", maxExpected, len(got.GetVulns()))
+	}
+	if int(yielded.Load()) >= total {
+		t.Errorf("Expected matcher to stop before draining all %d items, yielded %d", total, yielded.Load())
+	}
+
+	wantCursor := fmt.Sprintf("cursor-%d", len(got.GetVulns()))
+	if got.GetNextPageToken() != wantCursor {
+		t.Errorf("Expected next page token %q, got %q", wantCursor, got.GetNextPageToken())
 	}
 }
 

@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -22,8 +23,20 @@ type GetUpstreamResult struct {
 
 // Hierarchy represents a computed Directed Acyclic Graph of upstream or downstream vulnerability relationships.
 type Hierarchy struct {
-	Roots []string            // Root nodes where hierarchy rendering starts
-	Graph map[string][]string // Adjacency map: Parent ID -> Child IDs
+	Roots             []string            // Root nodes where hierarchy rendering starts
+	Graph             map[string][]string // Adjacency map: Parent ID -> Child IDs
+	TruncatedPrefixes map[string]int      // Prefixes with omitted records, mapped to the number retained.
+}
+
+// VulnIDPrefix groups IDs by the text before the first hyphen.
+// IDs without a prefix form their own groups.
+func VulnIDPrefix(id string) string {
+	prefix, _, found := strings.Cut(id, "-")
+	if !found || prefix == "" {
+		return id
+	}
+
+	return prefix
 }
 
 type RelationsStore interface {

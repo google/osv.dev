@@ -526,6 +526,10 @@ pre {
     font-size: 42px;
     margin-top: 24px;
     margin-bottom: 26px; // To compensate the margin-top of search input of 22px
+
+    @media (max-width: $osv-mobile-breakpoint) {
+      font-size: 30px;
+    }
   }
 
   .ecosystem-buttons {
@@ -1129,6 +1133,7 @@ osv-tabs.vulnerability-packages[affordance="collapse"] {
 
   .version-value {
     font-family: $osv-heading-font-family;
+    overflow-wrap: anywhere;
   }
 
   .versions-section {

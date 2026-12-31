@@ -51,6 +51,7 @@ func run() error {
 	port := flag.Int("port", defaultPort, "port for the website server")
 	staticDir := flag.String("static-dir", "dist", "directory containing static assets")
 	docsDir := flag.String("docs-dir", "docs", "directory containing API docs")
+	cacheTemplates := flag.Bool("cache-templates", true, "parse each page's templates once instead of on every request; turn off to see template changes without restarting")
 	flag.Parse()
 
 	staticFiles, err := getStaticFS(*staticDir)
@@ -160,6 +161,7 @@ func run() error {
 		RequestTimeout:       requestTimeout,
 		RedirectLinterToTest: redirectLinterToTest,
 		DisableTriage:        disableTriage,
+		CacheTemplates:       *cacheTemplates,
 		Auth: website.AuthConfig{
 			ClientID:     os.Getenv("GOOGLE_OAUTH_CLIENT_ID"),
 			ClientSecret: os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET"),

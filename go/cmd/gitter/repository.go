@@ -860,7 +860,7 @@ func (r *Repository) resolveTagSpurIntroduced(introduced, allFixes, lastAffected
 		// Skip expanding to forkIdx when idx is already in allFixes (INTRODUCED == FIXED) or
 		// lastAffected (INTRODUCED == LAST_AFFECTED). In the latter case idx itself still stays
 		// in introduced (matching normal on-branch [X, X] -> [X]); jumping back to forkIdx would
-		// leak into ancestors, upward-merged branches, or walk unboundedly if ResolveTagSpurLastAffected is off.
+		// leak into ancestors or upward-merged branches.
 		if _, skip := skipSet[idx]; skip {
 			continue
 		}
@@ -903,7 +903,7 @@ type cherrypickedHashes struct {
 
 type resolvedEvents struct {
 	// Introduced commits (from input) + cherry-picked intro commits + resolved roots (intro=0)
-	// + parent-branch fork commits for introduced tag spurs if ResolveTagSpurIntroduced is enabled.
+	// + parent-branch fork commits for introduced tag spurs if ResolveTagSpurs is enabled.
 	introduced []int
 	// Fixed commits (from input) + children of last_affected commits + cherry-picked fixed commits
 	// + fork continuation children for fixed/last_affected tag spurs if enabled.
@@ -972,32 +972,28 @@ func (r *Repository) resolveEvents(ctx context.Context, se *SeparatedEvents, opt
 
 	// Run tag spur resolution after cherry-pick expansion so synthetic fork anchors
 	// are never cherry-pick expanded or reported as cherry-picked events.
-	// Range validation lives in parseAffectedWalkOptions; default 0 here for direct Go callers.
-	maxSpurLength := opts.ResolveTagSpurMaxLength
-	if maxSpurLength == 0 {
-		maxSpurLength = defaultResolveTagSpurMaxLength
-	}
-	// Resolve introduced before fixed/last_affected so continuation fixes skip any commit
-	// that would collide with an INTRODUCED commit (e.g. an adjacent regression range).
-	if opts.ResolveTagSpurIntroduced {
+	if opts.ResolveTagSpurs {
+		// Range validation lives in parseAffectedWalkOptions; default 0 here for direct Go callers.
+		maxSpurLength := opts.ResolveTagSpurMaxLength
+		if maxSpurLength == 0 {
+			maxSpurLength = defaultResolveTagSpurMaxLength
+		}
+		// Resolve introduced before fixed/last_affected so continuation fixes skip any commit
+		// that would collide with an INTRODUCED commit (e.g. an adjacent regression range).
 		extraIntro := r.resolveTagSpurIntroduced(introduced, allFixes, lastAffected, maxSpurLength)
 		if len(extraIntro) > 0 {
 			logger.DebugContext(ctx, "Resolved introduced tag spurs", slog.Any("extraIntro", r.hexHashes(extraIntro)), slog.Int("maxSpurLength", maxSpurLength))
 			introduced = append(introduced, extraIntro...)
 		}
-	}
-	if opts.ResolveTagSpurFixed {
 		extraFixes := r.resolveTagSpurContinuations(fixed, introduced, maxSpurLength)
 		if len(extraFixes) > 0 {
 			logger.DebugContext(ctx, "Resolved fixed tag spurs", slog.Any("extraFixes", r.hexHashes(extraFixes)), slog.Int("maxSpurLength", maxSpurLength))
 			allFixes = append(allFixes, extraFixes...)
 		}
-	}
-	if opts.ResolveTagSpurLastAffected {
-		extraFixes := r.resolveTagSpurContinuations(lastAffected, introduced, maxSpurLength)
-		if len(extraFixes) > 0 {
-			logger.DebugContext(ctx, "Resolved last_affected tag spurs", slog.Any("extraFixes", r.hexHashes(extraFixes)), slog.Int("maxSpurLength", maxSpurLength))
-			allFixes = append(allFixes, extraFixes...)
+		extraLastAffectedFixes := r.resolveTagSpurContinuations(lastAffected, introduced, maxSpurLength)
+		if len(extraLastAffectedFixes) > 0 {
+			logger.DebugContext(ctx, "Resolved last_affected tag spurs", slog.Any("extraFixes", r.hexHashes(extraLastAffectedFixes)), slog.Int("maxSpurLength", maxSpurLength))
+			allFixes = append(allFixes, extraLastAffectedFixes...)
 		}
 	}
 

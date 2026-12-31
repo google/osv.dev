@@ -63,18 +63,14 @@ message AffectedCommitsRequest {
     bool force_update = 6;
     bool consider_all_branches = 7;
     string ref_id = 8; // Optional reference ID for tracing
-    // Optional pre-walk tag spur resolution for repositories that tag releases on dead-end
-    // off-branch commits (e.g. php-src). Enabling any of these flags forces consider_all_branches = true.
+    // Optional pre-walk tag spur resolution for repositories that tag releases on dead-end off-branch commits.
+    // Enabling resolve_tag_spurs forces consider_all_branches = true.
 
-    // For an INTRODUCED release tag spur, additionally mark its parent-branch fork commit as INTRODUCED.
-    bool resolve_tag_spur_introduced = 9;
-    // For a FIXED release tag spur, additionally mark the continuation after its parent-branch fork commit as FIXED.
-    bool resolve_tag_spur_fixed = 10;
-    // For a LAST_AFFECTED release tag spur, additionally mark the continuation after its parent-branch fork commit as FIXED.
-    bool resolve_tag_spur_last_affected = 11;
+    // Resolve off-branch release tag spurs for INTRODUCED, FIXED, and LAST_AFFECTED events.
+    bool resolve_tag_spurs = 9;
     // Max length (in commits) of a release tag spur in this repo.
     // Valid range: [0, 100] (0 uses the default of 1; negative values are rejected).
-    int32 resolve_tag_spur_max_length = 12;
+    int32 resolve_tag_spur_max_length = 10;
 }
 
 message FileChange {

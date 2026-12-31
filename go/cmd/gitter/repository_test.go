@@ -2389,7 +2389,7 @@ func TestAffected_ResolveTagSpur_SingleCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag0)},
 				Fixed:      []string{encodeSHA1(tag2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{main0, tag0, rc0, main1, tag1, main2},
 		},
 		{
@@ -2398,53 +2398,35 @@ func TestAffected_ResolveTagSpur_SingleCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag0)},
 				Fixed:      []string{encodeSHA1(tag2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{main0, tag0, rc0, main1, tag1, main2},
 		},
 		{
-			name: "Introduced only: tag2 does not block main3",
-			se: &SeparatedEvents{
-				Introduced: []string{encodeSHA1(tag0)},
-				Fixed:      []string{encodeSHA1(tag2)},
-			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true},
-			expected: []SHA1{main0, tag0, rc0, main1, tag1, main2, main3, tag3},
-		},
-		{
-			name: "Fixed only with introduced=0",
+			name: "Fixed spur with introduced=0",
 			se: &SeparatedEvents{
 				Introduced: []string{"0"},
 				Fixed:      []string{encodeSHA1(tag2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurFixed: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{main0, tag0, rc0, main1, tag1, main2},
 		},
 		{
-			name: "LastAffected only with introduced=0",
+			name: "LastAffected spur with introduced=0",
 			se: &SeparatedEvents{
 				Introduced:   []string{"0"},
 				LastAffected: []string{encodeSHA1(tag2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurLastAffected: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{main0, tag0, rc0, main1, tag1, main2, tag2},
 		},
 		{
-			name: "Introduced and LastAffected enabled",
+			name: "Introduced and LastAffected spurs",
 			se: &SeparatedEvents{
 				Introduced:   []string{encodeSHA1(tag0)},
 				LastAffected: []string{encodeSHA1(tag2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurLastAffected: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{main0, tag0, rc0, main1, tag1, main2, tag2},
-		},
-		{
-			name: "Fixed flag alone does not resolve last_affected spur",
-			se: &SeparatedEvents{
-				Introduced:   []string{encodeSHA1(tag0)},
-				LastAffected: []string{encodeSHA1(tag2)},
-			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true},
-			expected: []SHA1{main0, tag0, rc0, main1, tag1, main2, tag2, main3, tag3},
 		},
 		{
 			name: "Adjacent regression spurs with last_affected",
@@ -2452,7 +2434,7 @@ func TestAffected_ResolveTagSpur_SingleCommit(t *testing.T) {
 				Introduced:   []string{"0", encodeSHA1(tag1)},
 				LastAffected: []string{encodeSHA1(tag0), encodeSHA1(tag2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurLastAffected: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{main0, tag0, rc0, main1, tag1, main2, tag2},
 		},
 		{
@@ -2461,7 +2443,7 @@ func TestAffected_ResolveTagSpur_SingleCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(rc0)},
 				Fixed:      []string{encodeSHA1(tag0)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{main0, rc0},
 		},
 		{
@@ -2470,7 +2452,7 @@ func TestAffected_ResolveTagSpur_SingleCommit(t *testing.T) {
 				Introduced: []string{"0", encodeSHA1(tag1)},
 				Fixed:      []string{encodeSHA1(tag0), encodeSHA1(tag2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{main0, rc0, main1, tag1, main2},
 		},
 		{
@@ -2479,11 +2461,11 @@ func TestAffected_ResolveTagSpur_SingleCommit(t *testing.T) {
 				Introduced: []string{"0", encodeSHA1(main1)},
 				Fixed:      []string{encodeSHA1(tag0), encodeSHA1(tag2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurFixed: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{main0, rc0, main1, tag1, main2},
 		},
 		{
-			name: "Interior on-branch tags (flags disabled)",
+			name: "Interior on-branch tags (disabled)",
 			se: &SeparatedEvents{
 				Introduced: []string{encodeSHA1(main0)},
 				Fixed:      []string{encodeSHA1(main2)},
@@ -2492,12 +2474,12 @@ func TestAffected_ResolveTagSpur_SingleCommit(t *testing.T) {
 			expected: []SHA1{main0, tag0, rc0, main1, tag1},
 		},
 		{
-			name: "Interior on-branch tags (flags enabled, unchanged)",
+			name: "Interior on-branch tags (enabled, unchanged)",
 			se: &SeparatedEvents{
 				Introduced: []string{encodeSHA1(main0)},
 				Fixed:      []string{encodeSHA1(main2)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{main0, tag0, rc0, main1, tag1},
 		},
 	}
@@ -2563,7 +2545,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag0)},
 				Fixed:      []string{encodeSHA1(tag1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true},
 			expected: []SHA1{spur0, tag0, rc0a, rc0},
 		},
 		{
@@ -2572,7 +2554,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag0)},
 				Fixed:      []string{encodeSHA1(tag1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 2},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 2},
 			expected: []SHA1{main0, spur0, tag0, rc0a, rc0, main1, spur1, spur2, rc1, main2},
 		},
 		{
@@ -2581,7 +2563,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag0)},
 				Fixed:      []string{encodeSHA1(tag1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 3},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 3},
 			expected: []SHA1{main0, spur0, tag0, rc0a, rc0, main1, spur1, spur2, rc1},
 		},
 		{
@@ -2590,7 +2572,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag0)},
 				Fixed:      []string{encodeSHA1(tag1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{main0, spur0, tag0, rc0a, rc0, main1, spur1, spur2, rc1},
 		},
 		{
@@ -2599,7 +2581,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(rc1)},
 				Fixed:      []string{encodeSHA1(tag1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{main1, spur1, rc1, spur2},
 		},
 		{
@@ -2607,7 +2589,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 			se: &SeparatedEvents{
 				Introduced: []string{encodeSHA1(rc1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{main1, spur1, spur2, tag1, rc1, main2},
 		},
 		{
@@ -2616,7 +2598,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{"0"},
 				Fixed:      []string{encodeSHA1(rc1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{main0, spur0, tag0, rc0a, rc0, main1, spur1, spur2, tag1},
 		},
 		{
@@ -2625,7 +2607,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag0)},
 				Fixed:      []string{encodeSHA1(tag0)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{},
 		},
 		{
@@ -2634,7 +2616,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag0)},
 				Fixed:      []string{encodeSHA1(main0)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{tag0},
 		},
 		{
@@ -2643,7 +2625,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced:   []string{encodeSHA1(tag0)},
 				LastAffected: []string{encodeSHA1(main0)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurLastAffected: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{tag0},
 		},
 		{
@@ -2652,7 +2634,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag1)},
 				Fixed:      []string{encodeSHA1(spur1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{tag1},
 		},
 		{
@@ -2661,7 +2643,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced:   []string{encodeSHA1(tag1)},
 				LastAffected: []string{encodeSHA1(spur1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurLastAffected: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{tag1},
 		},
 		{
@@ -2670,7 +2652,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced:   []string{encodeSHA1(tag0)},
 				LastAffected: []string{encodeSHA1(tag1)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurLastAffected: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{main0, spur0, tag0, rc0a, rc0, main1, spur1, spur2, rc1, tag1},
 		},
 		{
@@ -2679,7 +2661,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Introduced:   []string{encodeSHA1(tag0)},
 				LastAffected: []string{encodeSHA1(tag0)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurLastAffected: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{tag0},
 		},
 		{
@@ -2689,7 +2671,7 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 				Fixed:        []string{encodeSHA1(tag0)},
 				LastAffected: []string{encodeSHA1(tag0)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurFixed: true, ResolveTagSpurLastAffected: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{main0, spur0, rc0a, rc0},
 		},
 	}
@@ -2747,7 +2729,7 @@ func TestAffected_ResolveTagSpur_MultiBranch(t *testing.T) {
 	repo.markBranchHeadForTest(rel2, "origin/release-1.0")
 	repo.markBranchHeadForTest(dev2, "origin/dev")
 
-	opts := AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5}
+	opts := AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5}
 
 	tests := []struct {
 		name     string
@@ -2840,7 +2822,7 @@ func TestAffected_ResolveTagSpur_MergedSpur(t *testing.T) {
 				Introduced: []string{encodeSHA1(tag100)},
 				Fixed:      []string{encodeSHA1(tag101)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{rel0, tag100, rel1, spur1, dev1, dev2},
 		},
 		{
@@ -2849,7 +2831,7 @@ func TestAffected_ResolveTagSpur_MergedSpur(t *testing.T) {
 				Introduced:   []string{encodeSHA1(tag100)},
 				LastAffected: []string{encodeSHA1(tag101)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurLastAffected: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{rel0, tag100, rel1, spur1, tag101, dev1, dev2},
 		},
 		{
@@ -2857,7 +2839,7 @@ func TestAffected_ResolveTagSpur_MergedSpur(t *testing.T) {
 			se: &SeparatedEvents{
 				Introduced: []string{encodeSHA1(tag101)},
 			},
-			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurMaxLength: 5},
+			opts:     AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5},
 			expected: []SHA1{rel1, spur1, tag101, rel2, rel3, dev1, dev2},
 		},
 	}
@@ -2891,7 +2873,7 @@ func TestAffected_ResolveTagSpur_LinearHistory(t *testing.T) {
 
 	gotCommits, _ := repo.Affected(t.Context(), &SeparatedEvents{
 		Introduced: []string{encodeSHA1(tag0)},
-	}, AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurMaxLength: 5})
+	}, AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5})
 
 	got := make([]SHA1, 0, len(gotCommits))
 	for _, c := range gotCommits {
@@ -2940,10 +2922,9 @@ func TestAffected_ResolveTagSpur_Cherrypick(t *testing.T) {
 		Introduced: []string{encodeSHA1(tag0)},
 		Fixed:      []string{encodeSHA1(tag1)},
 	}, AffectedWalkOptions{
-		CherrypickIntroduced:     true,
-		CherrypickFixed:          true,
-		ResolveTagSpurIntroduced: true,
-		ResolveTagSpurFixed:      true,
+		CherrypickIntroduced: true,
+		CherrypickFixed:      true,
+		ResolveTagSpurs:      true,
 	})
 
 	got := make([]SHA1, 0, len(gotCommits))
@@ -3010,7 +2991,7 @@ func TestAffected_ResolveTagSpur_ActiveBranchTips(t *testing.T) {
 		repo.markBranchHeadForTest(spur1, "origin/release/v1.0.1")
 		repo.markBranchHeadForTest(main2, "origin/release-1.0")
 
-		opts := AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5}
+		opts := AffectedWalkOptions{ResolveTagSpurs: true, ResolveTagSpurMaxLength: 5}
 
 		// FIXED: tag1 must stop at main2 (origin/release-1.0) and NOT mark earlier tag0 as fixed.
 		gotFixed, _ := repo.Affected(t.Context(), &SeparatedEvents{
@@ -3058,7 +3039,7 @@ func TestAffected_ResolveTagSpur_ActiveBranchTips(t *testing.T) {
 				repo.markBranchHeadForTest(m2, branchRef)
 				repo.markBranchHeadForTest(r2, "origin/release-1.0")
 
-				opts := AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true}
+				opts := AffectedWalkOptions{ResolveTagSpurs: true}
 
 				// FIXED: v2.0.0 must NOT falsely mark unpatched release-1.0 (r1, r2) as fixed.
 				gotFixed, _ := repo.Affected(t.Context(), &SeparatedEvents{

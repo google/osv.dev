@@ -142,11 +142,9 @@ const (
 
 // AffectedWalkOptions configures optional pre-walk event expansion and resolution
 type AffectedWalkOptions struct {
-	CherrypickIntroduced       bool
-	CherrypickFixed            bool
-	ResolveTagSpurIntroduced   bool
-	ResolveTagSpurFixed        bool
-	ResolveTagSpurLastAffected bool
+	CherrypickIntroduced bool
+	CherrypickFixed      bool
+	ResolveTagSpurs      bool
 	// ResolveTagSpurMaxLength bounds how long (in commits) a release tag spur can be
 	// when resolving off-branch release tags
 	// Valid range is [1, maxResolveTagSpurLength]
@@ -154,11 +152,7 @@ type AffectedWalkOptions struct {
 }
 
 func (o AffectedWalkOptions) requiresAllBranches() bool {
-	return o.CherrypickIntroduced ||
-		o.CherrypickFixed ||
-		o.ResolveTagSpurIntroduced ||
-		o.ResolveTagSpurFixed ||
-		o.ResolveTagSpurLastAffected
+	return o.CherrypickIntroduced || o.CherrypickFixed || o.ResolveTagSpurs
 }
 
 func parseAffectedWalkOptions(body *pb.AffectedCommitsRequest) (AffectedWalkOptions, error) {
@@ -171,12 +165,10 @@ func parseAffectedWalkOptions(body *pb.AffectedCommitsRequest) (AffectedWalkOpti
 	}
 
 	return AffectedWalkOptions{
-		CherrypickIntroduced:       body.GetDetectCherrypicksIntroduced(),
-		CherrypickFixed:            body.GetDetectCherrypicksFixed(),
-		ResolveTagSpurIntroduced:   body.GetResolveTagSpurIntroduced(),
-		ResolveTagSpurFixed:        body.GetResolveTagSpurFixed(),
-		ResolveTagSpurLastAffected: body.GetResolveTagSpurLastAffected(),
-		ResolveTagSpurMaxLength:    maxLength,
+		CherrypickIntroduced:    body.GetDetectCherrypicksIntroduced(),
+		CherrypickFixed:         body.GetDetectCherrypicksFixed(),
+		ResolveTagSpurs:         body.GetResolveTagSpurs(),
+		ResolveTagSpurMaxLength: maxLength,
 	}, nil
 }
 

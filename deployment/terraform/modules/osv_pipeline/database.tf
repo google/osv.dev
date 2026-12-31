@@ -140,13 +140,11 @@ resource "google_sql_user" "migrator" {
 }
 
 resource "google_sql_user" "sourcerepo_sync" {
-  project  = var.project_id
-  instance = google_sql_database_instance.postgres.name
-  name     = trimsuffix(google_service_account.sourcerepo_sync_sa.email, ".gserviceaccount.com")
-  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
-  # TODO(sourcerepo-sync PR 2): Once 00002_source_repositories.sql has created
-  # sourcerepo_sync_role in all environments, tighten this to ["sourcerepo_sync_role"].
-  database_roles = ["pg_read_all_data", "pg_write_all_data"]
+  project        = var.project_id
+  instance       = google_sql_database_instance.postgres.name
+  name           = trimsuffix(google_service_account.sourcerepo_sync_sa.email, ".gserviceaccount.com")
+  type           = "CLOUD_IAM_SERVICE_ACCOUNT"
+  database_roles = ["sourcerepo_sync_role"]
 
   depends_on = [
     google_sql_user.migrator,

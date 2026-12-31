@@ -64,11 +64,10 @@ Accordingly, the license for any contributed data source **must** at minimum per
 Advanced and optional fields 
 ``` yaml
   # Optional
-  repo_username:  # The username to use for SSH auth if needed
   repo_branch: # Optional branch for repo
+  key_path: # Key path within each file to store the vulnerability
   
   # Default Advanced values
-  editable: False # Whether this repository is editable.
   ignore_git: False # If true, don't analyze any Git ranges.
   detect_cherrypicks: False # Whether to detect cherrypicks or not (slow for large repos).
   consider_all_branches: False # Whether to consider all branches when analyzing GIT ranges.
@@ -86,15 +85,14 @@ Advanced and optional fields
   accepted_ecosystems: # List of OSV ecosystems this datasource will provide vulnerability records for.
   human_link: # Template for the human readable link (see below)
   link:  # The base link
-  directory_path: # Vulnerability data not under this path is ignored by the importer
   extension: # Extension for vulnerability data
   ignore_patterns:  # Patterns of files to exclude (regex).
 ```
 Advanced and optional fields 
 ``` yaml
   detect_cherrypicks: False # Whether to detect cherrypicks or not (slow for large repos)
+  consider_all_branches: False # Whether to consider all branches when analyzing GIT ranges.
   ignore_git: False # If true, don't analyze any Git ranges.
-  editable: False # Whether this repository is editable.
   versions_from_repo: False # Whether to populate "affected[].versions" from Git ranges.
   strict_validation: False # Apply strict validation (JSON Schema + linter checks) to this source.
   archived: False # Whether this source is archived and should no longer be imported.
@@ -117,8 +115,8 @@ Advanced and optional fields
 Advanced and optional fields 
 ``` yaml
   detect_cherrypicks: False # Whether to detect cherrypicks or not (slow for large repos)
+  consider_all_branches: False # Whether to consider all branches when analyzing GIT ranges.
   ignore_git: False # If true, don't analyze any Git ranges.
-  editable: False # Whether this repository is editable.
   versions_from_repo: False # Whether to populate "affected[].versions" from Git ranges.
   strict_validation: False # Apply strict validation (JSON Schema + linter checks) to this source.
   archived: False # Whether this source is archived and should no longer be imported.

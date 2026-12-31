@@ -329,9 +329,9 @@ func (r *Repository) addTagForTest(hash SHA1, tag string) {
 	r.tagToCommit[tag] = idx
 }
 
-func (r *Repository) markBranchHeadForTest(hash SHA1) {
+func (r *Repository) markBranchHeadForTest(hash SHA1, refs ...string) {
 	idx := r.getOrCreateIndex(hash)
-	r.branchHeads[idx] = struct{}{}
+	r.branchHeads[idx] = append(r.branchHeads[idx], refs...)
 }
 
 // Helper to decode string into SHA1
@@ -2286,16 +2286,20 @@ func TestBuildCommitGraph_BranchHeads(t *testing.T) {
 		t.Fatalf("buildCommitGraph failed: %v", err)
 	}
 
-	// v1.1.0 is at the head of main (has branch ref + tag) -> in branchHeads, NOT a tag-only chain
+	// v1.1.0 is at the head of main (has branch ref + tag) -> in branchHeads, NOT a tag-only chain,
+	// and findTagSpurFork refuses to climb off an active branch tip.
 	v110Idx, ok := r.tagToCommit["v1.1.0"]
 	if !ok {
 		t.Fatal("missing tag v1.1.0")
 	}
-	if _, ok := r.branchHeads[v110Idx]; !ok {
+	if len(r.branchHeads[v110Idx]) == 0 {
 		t.Errorf("expected v1.1.0 (head of main) to be marked in branchHeads")
 	}
 	if r.isTagOnlyChain(v110Idx, defaultResolveTagSpurMaxLength) {
 		t.Errorf("expected v1.1.0 (head of main) not to be a tag-only chain")
+	}
+	if _, _, ok := r.findTagSpurFork(v110Idx, defaultResolveTagSpurMaxLength); ok {
+		t.Errorf("expected findTagSpurFork(v1.1.0) to return false for active branch tip")
 	}
 
 	// v1.0.1 is on a detached spur (tag-only, 0 children) -> not in branchHeads, IS a tag-only chain
@@ -2303,7 +2307,7 @@ func TestBuildCommitGraph_BranchHeads(t *testing.T) {
 	if !ok {
 		t.Fatal("missing tag v1.0.1")
 	}
-	if _, ok := r.branchHeads[v101Idx]; ok {
+	if len(r.branchHeads[v101Idx]) > 0 {
 		t.Errorf("expected v1.0.1 (tag-only spur) not to be marked in branchHeads")
 	}
 	if !r.isTagOnlyChain(v101Idx, defaultResolveTagSpurMaxLength) {
@@ -2361,7 +2365,7 @@ func TestAffected_ResolveTagSpur_SingleCommit(t *testing.T) {
 	repo.addTagForTest(tag1, "v1.0.1")
 	repo.addTagForTest(tag2, "v1.0.2")
 	repo.addTagForTest(tag3, "v1.0.3")
-	repo.markBranchHeadForTest(main3)
+	repo.markBranchHeadForTest(main3, "origin/main")
 	repo.rootCommits = []int{repo.hashToIndex[main0]}
 
 	tests := []struct {
@@ -2518,9 +2522,9 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 	repo := NewRepository("git://test-repo.git")
 
 	// Graph: (Parent -> Child)
-	// main0 ------------------------------> main1 -------------------> main2 [branchHead]
+	// main0 ------------------------------> main1 -------------------> main2 [origin/main]
 	//      \                                     \
-	//       -> spur0 -> tag0 [v1.0.0]             -> spur1 -> spur2 [branchHead] -> tag1 [v1.0.1]
+	//       -> spur0 -> tag0 [v1.0.0]             -> spur1 -> spur2 [origin/release/v1.0.1] -> tag1 [v1.0.1]
 	//           \                                     \
 	//            -> rc0a -> rc0 [v1.0.0RC7]            -> rc1 [v1.0.1RC1]
 
@@ -2543,8 +2547,9 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 	repo.addTagForTest(rc0, "v1.0.0RC7")
 	repo.addTagForTest(tag1, "v1.0.1")
 	repo.addTagForTest(rc1, "v1.0.1RC1")
-	repo.markBranchHeadForTest(spur2)
-	repo.markBranchHeadForTest(main2)
+	repo.markBranchHeadForTest(spur2, "origin/release/v1.0.1")
+	repo.markBranchHeadForTest(main2, "origin/main")
+	repo.rootCommits = []int{repo.hashToIndex[main0]}
 
 	tests := []struct {
 		name     string
@@ -2589,13 +2594,30 @@ func TestAffected_ResolveTagSpur_MultiCommit(t *testing.T) {
 			expected: []SHA1{main0, spur0, tag0, rc0a, rc0, main1, spur1, spur2, rc1},
 		},
 		{
-			name: "Shared patch spur (rc1 -> tag1) stays scoped to spur1",
+			name: "Shared patch spur (rc1 -> tag1) skips retired release ref on spur2 and resolves to main1",
 			se: &SeparatedEvents{
 				Introduced: []string{encodeSHA1(rc1)},
 				Fixed:      []string{encodeSHA1(tag1)},
 			},
 			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
-			expected: []SHA1{spur1, rc1, spur2},
+			expected: []SHA1{main1, spur1, rc1, spur2},
+		},
+		{
+			name: "RC next to retired release spur (INTRODUCED: rc1) reaches main2",
+			se: &SeparatedEvents{
+				Introduced: []string{encodeSHA1(rc1)},
+			},
+			opts:     AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurMaxLength: 5},
+			expected: []SHA1{main1, spur1, spur2, tag1, rc1, main2},
+		},
+		{
+			name: "RC next to retired release spur (INTRODUCED: 0, FIXED: rc1) blocks main2",
+			se: &SeparatedEvents{
+				Introduced: []string{"0"},
+				Fixed:      []string{encodeSHA1(rc1)},
+			},
+			opts:     AffectedWalkOptions{ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5},
+			expected: []SHA1{main0, spur0, tag0, rc0a, rc0, main1, spur1, spur2, tag1},
 		},
 		{
 			name: "INTRODUCED == FIXED on same spur returns empty",
@@ -2720,10 +2742,10 @@ func TestAffected_ResolveTagSpur_MultiBranch(t *testing.T) {
 	repo.addTagForTest(tag100, "v1.0.0")
 	repo.addTagForTest(tag101, "v1.0.1")
 	// Retired per-release branch refs directly on the tagged leaves themselves.
-	repo.markBranchHeadForTest(tag100)
-	repo.markBranchHeadForTest(tag101)
-	repo.markBranchHeadForTest(rel2)
-	repo.markBranchHeadForTest(dev2)
+	repo.markBranchHeadForTest(tag100, "origin/V1.0.0")
+	repo.markBranchHeadForTest(tag101, "origin/release/1.0.1")
+	repo.markBranchHeadForTest(rel2, "origin/release-1.0")
+	repo.markBranchHeadForTest(dev2, "origin/dev")
 
 	opts := AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5}
 
@@ -2803,8 +2825,8 @@ func TestAffected_ResolveTagSpur_MergedSpur(t *testing.T) {
 
 	repo.addTagForTest(tag100, "v1.0.0")
 	repo.addTagForTest(tag101, "v1.0.1")
-	repo.markBranchHeadForTest(rel3)
-	repo.markBranchHeadForTest(dev2)
+	repo.markBranchHeadForTest(rel3, "origin/release-1.0")
+	repo.markBranchHeadForTest(dev2, "origin/dev")
 
 	tests := []struct {
 		name     string
@@ -2904,8 +2926,8 @@ func TestAffected_ResolveTagSpur_Cherrypick(t *testing.T) {
 	repo.addEdgeForTest(other1, other2)
 	repo.addTagForTest(tag0, "v1.0.0")
 	repo.addTagForTest(tag1, "v1.0.1")
-	repo.markBranchHeadForTest(main2)
-	repo.markBranchHeadForTest(other2)
+	repo.markBranchHeadForTest(main2, "origin/main")
+	repo.markBranchHeadForTest(other2, "origin/other")
 
 	pidIntroAnchor := decodeSHA1("9001")
 	pidFixAnchor := decodeSHA1("9002")
@@ -2935,4 +2957,150 @@ func TestAffected_ResolveTagSpur_Cherrypick(t *testing.T) {
 	if len(cp.Introduced) != 0 || len(cp.Fixed) != 0 {
 		t.Errorf("expected no CherryPickedEvents from synthetic anchors, got intro=%v fixed=%v", cp.Introduced, cp.Fixed)
 	}
+}
+
+func TestNormalizeBranchRefForTagMatch(t *testing.T) {
+	tests := []struct {
+		ref    string
+		want   string
+		wantOK bool
+	}{
+		{ref: "origin/PHP-8.2.35", want: "php-8.2.35", wantOK: true},
+		{ref: "origin/PHP-8.2", want: "php-8.2", wantOK: true},
+		{ref: "origin/release/v1.2.3", want: "1.2.3", wantOK: true},
+		{ref: "origin/release/1.2.3", want: "1.2.3", wantOK: true},
+		{ref: "HEAD -> main", want: "main", wantOK: true},
+		{ref: "origin/vendor", want: "vendor", wantOK: true},
+		{ref: "HEAD", want: "", wantOK: false},
+		{ref: "origin/HEAD", want: "", wantOK: false},
+		{ref: "origin/HEAD -> origin/main", want: "", wantOK: false},
+	}
+
+	for _, tt := range tests {
+		got, ok := normalizeBranchRefForTagMatch(tt.ref)
+		if got != tt.want || ok != tt.wantOK {
+			t.Errorf("normalizeBranchRefForTagMatch(%q) = (%q, %v), want (%q, %v)", tt.ref, got, ok, tt.want, tt.wantOK)
+		}
+	}
+}
+
+func TestAffected_ResolveTagSpur_ActiveBranchTips(t *testing.T) {
+	t.Run("Freshly cut release spur off childless active branch tip does not climb past branch head", func(t *testing.T) {
+		repo := NewRepository("git://test-repo.git")
+
+		// Graph: (Parent -> Child)
+		// main0 -> main1 -----------------------> main2 [origin/release-1.0]
+		//            \                              \
+		//             -> spur0 [origin/V1.0.0]       -> spur1 [origin/release/v1.0.1] -> tag1 [v1.0.1]
+		//                  \
+		//                   -> tag0 [v1.0.0]
+		main0, main1, main2 := decodeSHA1("b0"), decodeSHA1("b1"), decodeSHA1("b2")
+		spur0, tag0 := decodeSHA1("a0"), decodeSHA1("10")
+		spur1, tag1 := decodeSHA1("a1"), decodeSHA1("11")
+
+		repo.addEdgeForTest(main0, main1)
+		repo.addEdgeForTest(main1, main2)
+		repo.addEdgeForTest(main1, spur0)
+		repo.addEdgeForTest(spur0, tag0)
+		repo.addEdgeForTest(main2, spur1)
+		repo.addEdgeForTest(spur1, tag1)
+		repo.addTagForTest(tag0, "v1.0.0")
+		repo.addTagForTest(tag1, "v1.0.1")
+		repo.markBranchHeadForTest(spur0, "origin/V1.0.0")
+		repo.markBranchHeadForTest(spur1, "origin/release/v1.0.1")
+		repo.markBranchHeadForTest(main2, "origin/release-1.0")
+
+		opts := AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true, ResolveTagSpurMaxLength: 5}
+
+		// FIXED: tag1 must stop at main2 (origin/release-1.0) and NOT mark earlier tag0 as fixed.
+		gotFixed, _ := repo.Affected(t.Context(), &SeparatedEvents{
+			Introduced: []string{encodeSHA1(main0)},
+			Fixed:      []string{encodeSHA1(tag1)},
+		}, opts)
+		gotFixedHashes := make([]SHA1, 0, len(gotFixed))
+		for _, c := range gotFixed {
+			gotFixedHashes = append(gotFixedHashes, c.Hash)
+		}
+		if diff := cmp.Diff([]SHA1{main0, main1, spur0, tag0, main2, spur1}, gotFixedHashes, cmpSHA1Opts...); diff != "" {
+			t.Errorf("FIXED freshly cut spur mismatch (-want +got):\n%s", diff)
+		}
+
+		// INTRODUCED: tag1 must stop at main2 and NOT pull main1/main2/tag0 into the affected set.
+		gotIntro, _ := repo.Affected(t.Context(), &SeparatedEvents{
+			Introduced: []string{encodeSHA1(tag1)},
+		}, opts)
+		gotIntroHashes := make([]SHA1, 0, len(gotIntro))
+		for _, c := range gotIntro {
+			gotIntroHashes = append(gotIntroHashes, c.Hash)
+		}
+		if diff := cmp.Diff([]SHA1{tag1}, gotIntroHashes, cmpSHA1Opts...); diff != "" {
+			t.Errorf("INTRODUCED freshly cut spur mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("On-branch tip tag does not climb into sibling branch", func(t *testing.T) {
+		for _, branchRef := range []string{"origin/main", "origin/release-2.0", "origin/HEAD"} {
+			t.Run(branchRef, func(t *testing.T) {
+				repo := NewRepository("git://test-repo.git")
+
+				// Graph: (Parent -> Child)
+				// main:        m0 -> m1 -> m2 [<branchRef>, tag: v2.0.0]
+				//                      \
+				// release-1.0:          -> r1 -> r2 [origin/release-1.0]
+				m0, m1, m2 := decodeSHA1("b0"), decodeSHA1("b1"), decodeSHA1("b2")
+				r1, r2 := decodeSHA1("c1"), decodeSHA1("c2")
+
+				repo.addEdgeForTest(m0, m1)
+				repo.addEdgeForTest(m1, m2)
+				repo.addEdgeForTest(m1, r1)
+				repo.addEdgeForTest(r1, r2)
+				repo.addTagForTest(m2, "v2.0.0")
+				repo.markBranchHeadForTest(m2, branchRef)
+				repo.markBranchHeadForTest(r2, "origin/release-1.0")
+
+				opts := AffectedWalkOptions{ResolveTagSpurIntroduced: true, ResolveTagSpurFixed: true}
+
+				// FIXED: v2.0.0 must NOT falsely mark unpatched release-1.0 (r1, r2) as fixed.
+				gotFixed, _ := repo.Affected(t.Context(), &SeparatedEvents{
+					Introduced: []string{encodeSHA1(m0)},
+					Fixed:      []string{encodeSHA1(m2)},
+				}, opts)
+				gotFixedHashes := make([]SHA1, 0, len(gotFixed))
+				for _, c := range gotFixed {
+					gotFixedHashes = append(gotFixedHashes, c.Hash)
+				}
+				if diff := cmp.Diff([]SHA1{m0, m1, r1, r2}, gotFixedHashes, cmpSHA1Opts...); diff != "" {
+					t.Errorf("FIXED on-branch tip mismatch (-want +got):\n%s", diff)
+				}
+
+				// INTRODUCED: v2.0.0 must NOT mark release-1.0 affected.
+				gotIntro, _ := repo.Affected(t.Context(), &SeparatedEvents{
+					Introduced: []string{encodeSHA1(m2)},
+				}, opts)
+				gotIntroHashes := make([]SHA1, 0, len(gotIntro))
+				for _, c := range gotIntro {
+					gotIntroHashes = append(gotIntroHashes, c.Hash)
+				}
+				if diff := cmp.Diff([]SHA1{m2}, gotIntroHashes, cmpSHA1Opts...); diff != "" {
+					t.Errorf("INTRODUCED on-branch tip mismatch (-want +got):\n%s", diff)
+				}
+			})
+		}
+	})
+
+	t.Run("Commit with both active and retired refs is treated as active", func(t *testing.T) {
+		repo := NewRepository("git://test-repo.git")
+		m0, m1, m2, r1 := decodeSHA1("b0"), decodeSHA1("b1"), decodeSHA1("b2"), decodeSHA1("c1")
+
+		repo.addEdgeForTest(m0, m1)
+		repo.addEdgeForTest(m1, m2)
+		repo.addEdgeForTest(m1, r1)
+		repo.addTagForTest(m2, "php-8.2.35")
+		repo.markBranchHeadForTest(m2, "origin/PHP-8.2.35", "origin/PHP-8.2")
+		repo.markBranchHeadForTest(r1, "origin/PHP-8.3")
+
+		if _, _, ok := repo.findTagSpurFork(repo.hashToIndex[m2], 5); ok {
+			t.Errorf("expected findTagSpurFork to return false when an active ref shares the commit with a retired ref")
+		}
+	})
 }

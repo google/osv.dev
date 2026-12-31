@@ -1076,7 +1076,7 @@ func TestAffectedCommitsHandler_ResolveTagSpur(t *testing.T) {
 	repo.addTagForTest(tag1, "v1.0.1")
 	repo.addTagForTest(tag2, "v1.0.2")
 	repo.addTagForTest(tag3, "v1.0.3")
-	repo.markBranchHeadForTest(main4)
+	repo.markBranchHeadForTest(main4, "origin/main")
 
 	repoCache.SetWithTTL(repoURL, repo, 0, time.Hour)
 	repoCache.Wait()

@@ -49,9 +49,9 @@ type Repository struct {
 	hashToIndex map[SHA1]int
 	// Store tags to commit index
 	tagToCommit map[string]int
-	// Commit indices pointed to by at least one non-tag ref (e.g. origin/main, HEAD).
-	// Used by isTagOnlyChain to avoid mistaking a short continuing branch for a throwaway RC branch.
-	branchHeads map[int]struct{}
+	// Non-tag refs (e.g. "origin/main", "origin/release/v1.0.0", "HEAD -> main") pointing to each commit index.
+	// Used by tag spur resolution to distinguish active branches from old release branches left on dead-end release tags.
+	branchHeads map[int][]string
 	// For cherry-pick detection: PatchID -> []commit indexes
 	patchIDToCommits map[SHA1][]int
 	// Root commits (commits with no parents)
@@ -90,7 +90,7 @@ func NewRepository(url string) *Repository {
 		URL:              url,
 		hashToIndex:      make(map[SHA1]int),
 		tagToCommit:      make(map[string]int),
-		branchHeads:      make(map[int]struct{}),
+		branchHeads:      make(map[int][]string),
 		patchIDToCommits: make(map[SHA1][]int),
 	}
 
@@ -111,7 +111,7 @@ func LoadRepository(ctx context.Context, repoPath string) (*Repository, error) {
 		repoPath:         repoPath,
 		hashToIndex:      make(map[SHA1]int),
 		tagToCommit:      make(map[string]int),
-		branchHeads:      make(map[int]struct{}),
+		branchHeads:      make(map[int][]string),
 		patchIDToCommits: make(map[SHA1][]int),
 	}
 
@@ -247,7 +247,7 @@ func (r *Repository) buildCommitGraph(ctx context.Context, cache *pb.RepositoryC
 		var childHash SHA1
 		parentHashes := []SHA1{}
 		tags := []string{}
-		hasBranchRef := false
+		var branchRefs []string
 
 		switch len(commitInfo) {
 		case 3:
@@ -260,7 +260,7 @@ func (r *Repository) buildCommitGraph(ctx context.Context, cache *pb.RepositoryC
 				if after, ok := strings.CutPrefix(ref, "tag: "); ok {
 					tags = append(tags, after)
 				} else {
-					hasBranchRef = true
+					branchRefs = append(branchRefs, ref)
 				}
 			}
 
@@ -294,8 +294,8 @@ func (r *Repository) buildCommitGraph(ctx context.Context, cache *pb.RepositoryC
 		childIdx := r.getOrCreateIndex(childHash)
 		commit := r.commits[childIdx]
 		commit.Tags = tags
-		if hasBranchRef {
-			r.branchHeads[childIdx] = struct{}{}
+		if len(branchRefs) > 0 {
+			r.branchHeads[childIdx] = branchRefs
 		}
 
 		// We want to keep the root commit (no parent) easily accessible for introduced=0
@@ -630,17 +630,81 @@ func (r *Repository) findAncestorRoots(from []int) []int {
 // commits, and a FIXED or LAST_AFFECTED leaf cannot stop traversal from continuing along
 // the parent branch.
 
-// findTagSpurFork walks backward along first parents from a tagged leaf commit (up to
-// maxLength steps) to find where the release spur branched off its parent branch.
-// Returns (forkIdx, spurEntry, true), where forkIdx is the parent-branch commit and
-// spurEntry is the first commit of the spur. Ignores branchHeads while climbing so retired
-// per-release refs (e.g. origin/PHP-8.2.35) on the spur itself don't stop the climb early.
+// normalizeNameForTagMatch normalizes a ref or tag name so branch and tag names can be compared consistently.
+func normalizeNameForTagMatch(name string) string {
+	// Strip remote or folder prefixes (e.g. "origin/release/v1.2.3" -> "v1.2.3").
+	if idx := strings.LastIndexByte(name, '/'); idx >= 0 {
+		name = name[idx+1:]
+	}
+	name = strings.ToLower(name)
+	// Strip an optional leading 'v' before a version digit (e.g. "v1.2.3" -> "1.2.3").
+	if len(name) > 1 && name[0] == 'v' && name[1] >= '0' && name[1] <= '9' {
+		name = name[1:]
+	}
+
+	return name
+}
+
+// normalizeBranchRefForTagMatch normalizes a branch ref name for comparison against release tags.
+// Returns false for symbolic HEAD refs so they are always treated as active branches.
+func normalizeBranchRefForTagMatch(ref string) (string, bool) {
+	// Symbolic HEAD refs (e.g. "HEAD", "origin/HEAD") never correspond to an old release branch.
+	if ref == "HEAD" || strings.HasSuffix(ref, "/HEAD") || strings.Contains(ref, "/HEAD -> ") {
+		return "", false
+	}
+	// Strip local checkout prefix (e.g. "HEAD -> main" -> "main").
+	ref = strings.TrimPrefix(ref, "HEAD -> ")
+	norm := normalizeNameForTagMatch(ref)
+	if norm == "" {
+		return "", false
+	}
+
+	return norm, true
+}
+
+// hasActiveBranchHead reports whether commitIdx is pointed to by an active branch head.
+// An active branch head is a continuing branch (e.g. "origin/main", "origin/release-1.0"), as opposed to an old release branch left on a tag spur (e.g. "origin/v1.0.0" for tag "v1.0.0").
+// It is done by comparing each normalized branch ref on commitIdx against leafTags; any non-matching ref means an active branch.
+func (r *Repository) hasActiveBranchHead(commitIdx int, leafTags []string) bool {
+	refs := r.branchHeads[commitIdx]
+	if len(refs) == 0 {
+		return false
+	}
+	for _, ref := range refs {
+		normRef, ok := normalizeBranchRefForTagMatch(ref)
+		// Symbolic HEAD refs can't match a release tag, so treat them as active.
+		if !ok {
+			return true
+		}
+		matched := false
+		for _, tag := range leafTags {
+			if normRef == normalizeNameForTagMatch(tag) {
+				matched = true
+				break
+			}
+		}
+		// Found a branch ref that does not match any tag on this release spur.
+		if !matched {
+			return true
+		}
+	}
+
+	return false
+}
+
+// findTagSpurFork walks backward along first parents from a tagged leaf commit (up to maxLength steps) to find where the release spur branched off its parent branch.
+// Returns (forkIdx, spurEntry, true), where forkIdx is the parent-branch commit and spurEntry is the first commit of the spur.
 func (r *Repository) findTagSpurFork(commitIdx, maxLength int) (int, int, bool) {
 	if maxLength <= 0 || commitIdx < 0 || commitIdx >= len(r.commits) || commitIdx >= len(r.commitGraph) {
 		return 0, 0, false
 	}
+	leafTags := r.commits[commitIdx].Tags
 	// Only resolve dead-end tagged leaves; interior on-branch commits and untagged leaves are unchanged.
-	if len(r.commitGraph[commitIdx]) > 0 || len(r.commits[commitIdx].Tags) == 0 {
+	if len(r.commitGraph[commitIdx]) > 0 || len(leafTags) == 0 {
+		return 0, 0, false
+	}
+	// Do not climb off an active branch tip (e.g. "origin/main" carrying tag "v2.0.0"), while still allowing an old release branch matching the tag (e.g. "origin/v2.0.0").
+	if r.hasActiveBranchHead(commitIdx, leafTags) {
 		return 0, 0, false
 	}
 
@@ -660,6 +724,11 @@ func (r *Repository) findTagSpurFork(commitIdx, maxLength int) (int, int, bool) 
 			if r.isBranchContinuation(forkCandidate, sibling, maxLength) {
 				return forkCandidate, curr, true
 			}
+		}
+
+		// Stop before climbing past an active branch head with no continuing sibling yet (e.g. a freshly cut release spur off "origin/release-1.0" before any follow-up commits land).
+		if r.hasActiveBranchHead(forkCandidate, leafTags) {
+			return 0, 0, false
 		}
 
 		curr = forkCandidate
@@ -682,22 +751,30 @@ func (r *Repository) isBranchContinuation(forkIdx, sibling, maxLength int) bool 
 	return !r.isTagOnlyChain(sibling, maxLength)
 }
 
-// isTagOnlyChain reports whether idx starts a short throwaway tag chain (e.g. a pre-release
-// RC spur) rather than a real continuing branch.
-// Returns true only if following single children reaches a tagged leaf within maxLength
-// commits without hitting a branch ref or another fork.
+// isTagOnlyChain reports whether idx starts a short dead-end release tag chain (such as an RC spur) rather than a real continuing branch.
+// Returns true only if following single children reaches a tagged leaf within maxLength commits without splitting or passing through an active branch head.
 func (r *Repository) isTagOnlyChain(idx, maxLength int) bool {
+	var branchHeadCommits []int
 	curr := idx
 	for range maxLength {
-		// Conservatively treat any sibling carrying a branch ref (e.g. origin/main) as a real
-		// branch so active branches that happen to be short aren't skipped as throwaway RC chains.
-		if _, ok := r.branchHeads[curr]; ok {
-			return false
+		// Record any commits with branch refs along the chain; we can only check if they match the leaf's tags once we reach the leaf.
+		if len(r.branchHeads[curr]) > 0 {
+			branchHeadCommits = append(branchHeadCommits, curr)
 		}
 		children := r.commitGraph[curr]
-		// Dead-end leaf: only counts as a tag-only chain if it carries at least one tag.
+		// Reached a dead-end leaf: it counts as a tag-only chain only if it is tagged and none of the recorded branch refs belong to an active branch.
 		if len(children) == 0 {
-			return len(r.commits[curr].Tags) > 0
+			leafTags := r.commits[curr].Tags
+			if len(leafTags) == 0 {
+				return false
+			}
+			for _, bhIdx := range branchHeadCommits {
+				if r.hasActiveBranchHead(bhIdx, leafTags) {
+					return false
+				}
+			}
+
+			return true
 		}
 		// Chain splits further (e.g. a sub-fork or diamond merge): conservatively treat as a real branch.
 		if len(children) > 1 {

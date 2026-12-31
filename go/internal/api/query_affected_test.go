@@ -398,6 +398,59 @@ func TestQueryAffected_SizeLimitSafety(t *testing.T) {
 	}
 }
 
+func TestQueryAffected_SizeLimitSafety_BufferedMatcher(t *testing.T) {
+	const total = 200
+	var matchCtxDone <-chan struct{}
+
+	store := &mockQueryVulnStore{
+		matchPackages: func(mctx context.Context, _, _, _, _ string) iter.Seq2[models.MatchResult, error] {
+			matchCtxDone = mctx.Done()
+
+			return func(yield func(models.MatchResult, error) bool) {
+				// Yield synchronously without checking mctx, like datastore.Iterator draining a buffered batch.
+				for i := 1; i <= total; i++ {
+					cursor := fmt.Sprintf("cursor-%d", i)
+					if !yield(models.MatchResult{
+						IsMatch: true,
+						ID:      fmt.Sprintf("VULN-%d", i),
+						Cursor:  func() string { return cursor },
+					}, nil) {
+						return
+					}
+				}
+			}
+		},
+		get: func(_ context.Context, id string) (*osvschema.Vulnerability, error) {
+			if id != "VULN-1" {
+				// Hold other workers until VULN-1 trips the size limit so the matcher stops on cancellation.
+				<-matchCtxDone
+			}
+
+			return &osvschema.Vulnerability{Id: id, Summary: "Exceeds size limit"}, nil
+		},
+	}
+
+	s := &server{vulnStore: store, responseSizeLimit: 10}
+	got, err := s.QueryAffected(context.Background(), &pb.QueryAffectedParameters{
+		Query: &pb.Query{
+			Param:   &pb.Query_Version{Version: "1.0.0"},
+			Package: &osvschema.Package{Name: "test-pkg", Ecosystem: "npm"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("QueryAffected() unexpected error: %v", err)
+	}
+
+	// At most 2*numParallelHydration (workers + resultIDs buffer) + 1 racing in select.
+	n := len(got.GetVulns())
+	if n == 0 || n > 2*numParallelHydration+1 {
+		t.Fatalf("got %d vulns, want between 1 and %d", n, 2*numParallelHydration+1)
+	}
+	if want := fmt.Sprintf("cursor-%d", n); got.GetNextPageToken() != want {
+		t.Errorf("got next page token %q, want %q", got.GetNextPageToken(), want)
+	}
+}
+
 func TestQueryAffectedBatch_Success(t *testing.T) {
 	ctx := context.Background()
 	pkgModTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -580,16 +633,23 @@ func TestQueryAffectedBatch_SizeLimitSafety(t *testing.T) {
 		t.Fatalf("QueryAffectedBatch() unexpected error: %v", err)
 	}
 
-	// Result for pkg-1 should only have VULN-1 (and not VULN-1-extra)
-	res0 := got.GetResults()[0]
-	if len(res0.GetVulns()) != 1 || res0.GetVulns()[0].GetId() != "VULN-1" {
-		t.Errorf("Result 0 expected VULN-1, got %v", res0.GetVulns())
+	// Sub-queries share batchCtx and the 10-byte limit, so the first to finish
+	// may cancel the sibling before it queues its first match (yielding startCursor).
+	total := 0
+	for i, want := range []struct{ id, cursor string }{{"VULN-1", "cursor-1"}, {"VULN-2", "cursor-2"}} {
+		res := got.GetResults()[i]
+		vulns := res.GetVulns()
+		total += len(vulns)
+		if len(vulns) == 0 && res.GetNextPageToken() == startCursor {
+			continue
+		}
+		if len(vulns) != 1 || vulns[0].GetId() != want.id || res.GetNextPageToken() != want.cursor {
+			t.Errorf("Result %d: got (%v, %q), want ([%s], %q) or ([], %q)",
+				i, vulns, res.GetNextPageToken(), want.id, want.cursor, startCursor)
+		}
 	}
-
-	// Result for pkg-2 should only have VULN-2 (and not VULN-2-extra)
-	res1 := got.GetResults()[1]
-	if len(res1.GetVulns()) != 1 || res1.GetVulns()[0].GetId() != "VULN-2" {
-		t.Errorf("Result 1 expected VULN-2, got %v", res1.GetVulns())
+	if total == 0 {
+		t.Error("Expected at least 1 vulnerability across batch results")
 	}
 }
 

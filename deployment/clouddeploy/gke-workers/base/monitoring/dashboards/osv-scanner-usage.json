@@ -1,0 +1,1930 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "OSV-Scanner and OSV-SCALIBR adoption across public API traffic: command breakdown (scan-source, scan-image container scanning, fix guided remediation, scan), CLI vs. GitHub Action, bucketed version adoption, endpoint mix, errors, live GMP signals for Ubuntu binary-to-source and DetermineVersion, and inline Cloud Logging tables.",
+  "editable": false,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "icon": "external link",
+      "tags": [],
+      "targetBlank": false,
+      "title": "Observability Directory",
+      "tooltip": "Return to OSV.dev Observability Directory",
+      "type": "link",
+      "url": "/d/osv-home?var-gmp_datasource=${gmp_datasource:percentencode}"
+    },
+    {
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [
+        "osv"
+      ],
+      "targetBlank": false,
+      "title": "OSV Dashboards",
+      "type": "dashboards"
+    }
+  ],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 100,
+      "panels": [],
+      "title": "OSV-Scanner Headline KPIs",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Percentage of total osv-grpc-v1 requests coming from osv-scanner or osv-scanner-api over the selected time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "id": 1,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          },
+          "expr": "100 * (sum(rate(logging_googleapis_com:user_osv_api_client_requests{monitored_resource=\"cloud_run_revision\", client=~\"osv-scanner|osv-scanner-api\"}[$__range])) or vector(0)) / clamp_min(sum(rate(logging_googleapis_com:user_osv_api_client_requests{monitored_resource=\"cloud_run_revision\"}[$__range])), 1e-9)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "title": "OSV-Scanner Share of API Traffic",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Current request rate matching the selected Client and Command filters (5m rate).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps",
+          "decimals": 1,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          },
+          "expr": "sum(rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=~\"${client:pipe}\", command=~\"${command:pipe}\"}[5m])) or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "title": "OSV-Scanner & SCALIBR QPS",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Share of subcommand-tagged osv-scanner requests using scan-image over the selected time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          },
+          "expr": "100 * (sum(rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=\"osv-scanner\", command=\"scan-image\"}[$__range])) or vector(0)) / clamp_min(sum(rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=\"osv-scanner\", command!=\"\"}[$__range])), 1e-9)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "title": "Container Scan (scan-image) Share",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Share of subcommand-tagged osv-scanner requests using fix (guided remediation) over the selected time range. Note: deps.dev graph-resolution calls are not visible here.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 2,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          },
+          "expr": "100 * (sum(rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=\"osv-scanner\", command=\"fix\"}[$__range])) or vector(0)) / clamp_min(sum(rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=\"osv-scanner\", command!=\"\"}[$__range])), 1e-9)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "title": "Guided Remediation (fix) Share",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Share of osv-scanner requests sent by binaries built with the _GHAction suffix (osv-scanner-action).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          },
+          "expr": "100 * (sum(rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=\"osv-scanner\", is_ghaction=\"_GHAction\"}[$__range])) or vector(0)) / clamp_min(sum(rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=\"osv-scanner\"}[$__range])), 1e-9)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "title": "GitHub Action (_GHAction) Share",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Current request rate to POST /v1experimental/ubuntu/binary-to-source from existing ServiceRuntime metrics (includes non-OSV-Scanner container scanners).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "id": 6,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          },
+          "expr": "sum(rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryUbuntuPackageMapping$\"}[5m])) or sum(rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryUbuntuPackageMapping$\"}[5m])) or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "title": "Ubuntu Binary-to-Source QPS (Live)",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "id": 101,
+      "panels": [],
+      "title": "Command & Feature Usage (Source, Container Images, Guided Remediation)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Stacked request rate broken down by osv-scanner subcommand (scan-source, scan-image, fix, scan, legacy/other).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 55,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scan-source"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#5794F2",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scan-image"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#B877D9",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "fix"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#73BF69",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scan"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#FF9830",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "legacy/other"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#8E8E8E",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "label_replace(sum by (command) (rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=~\"${client:pipe}\", command=~\"${command:pipe}\"}[5m])), \"command\", \"legacy/other\", \"command\", \"^$\")",
+          "legendFormat": "{{command}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "OSV-Scanner QPS by Command",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Percentage split across osv-scanner subcommands over time.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Share %",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 55,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "max": 100,
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scan-source"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#5794F2",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scan-image"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#B877D9",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "fix"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#73BF69",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scan"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#FF9830",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "legacy/other"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#8E8E8E",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "label_replace(100 * sum by (command) (rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=~\"${client:pipe}\", command=~\"${command:pipe}\"}[5m])) / ignoring(command) group_left() clamp_min(sum(rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=~\"${client:pipe}\", command=~\"${command:pipe}\"}[5m])), 1e-9), \"command\", \"legacy/other\", \"command\", \"^$\")",
+          "legendFormat": "{{command}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "OSV-Scanner Command Share (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Average request rate per command over the selected dashboard time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 2,
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 0,
+        "y": 15
+      },
+      "id": 12,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          },
+          "expr": "sort_desc(label_replace(sum by (command) (rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=~\"${client:pipe}\", command=~\"${command:pipe}\"}[$__range])), \"command\", \"legacy/other\", \"command\", \"^$\"))",
+          "instant": true,
+          "legendFormat": "{{command}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Command Request Rate (Selected Range)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Compares standard osv-scanner CLI usage against osv-scanner-action (_GHAction builds) across commands.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 14,
+        "x": 10,
+        "y": 15
+      },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "label_replace(label_replace(label_replace(sum by (command, is_ghaction) (rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=\"osv-scanner\", command=~\"${command:pipe}\"}[5m])), \"command\", \"legacy\", \"command\", \"^$\"), \"is_ghaction\", \"GitHub Action\", \"is_ghaction\", \"^_GHAction$\"), \"is_ghaction\", \"CLI/other\", \"is_ghaction\", \"^$\")",
+          "legendFormat": "{{command}} ({{is_ghaction}})",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "CLI vs. GitHub Action (_GHAction) QPS by Command",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "id": 102,
+      "panels": [],
+      "title": "Client Family & Version Adoption",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Total osv-grpc-v1 request rate segmented by allowlisted client family vs. all other callers.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 45,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "osv-scanner"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#5794F2",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "osv-scanner-api"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#73BF69",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "osv-scalibr"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#B877D9",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "other-clients"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#6E6E6E",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "id": 20,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "label_replace(sum by (client) (rate(logging_googleapis_com:user_osv_api_client_requests{monitored_resource=\"cloud_run_revision\"}[5m])), \"client\", \"other-clients\", \"client\", \"^$\")",
+          "legendFormat": "{{client}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "All API Traffic by Client Family",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Tracks rollout and long-tail usage across major.minor versions (exact patch versions visible in the inline Cloud Logging table below).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 45,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "id": 21,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "label_replace(sum by (client, version) (rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=~\"${client:pipe}\", command=~\"${command:pipe}\"}[5m])), \"version\", \"unversioned\", \"version\", \"^$\")",
+          "legendFormat": "{{client}} {{version}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "OSV-Scanner & SCALIBR Version Adoption (major.minor)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "id": 103,
+      "panels": [],
+      "title": "Endpoint Usage, Errors & Feature-Adjacent APIs (Live GMP)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Endpoint mix for the selected Client and Command filters (e.g. v1/querybatch vs. v1/vulns vs. v1experimental/determineversion).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 33
+      },
+      "id": 30,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "label_replace(sum by (endpoint) (rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=~\"${client:pipe}\", command=~\"${command:pipe}\"}[5m])), \"endpoint\", \"other\", \"endpoint\", \"^$\")",
+          "legendFormat": "{{endpoint}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "OSV-Scanner QPS by API Endpoint",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "HTTP 4xx and 5xx error rates from osv-grpc-v1 access logs segmented by command and status class.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*5xx.*/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#F2495C",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 33
+      },
+      "id": 31,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "label_replace(sum by (command, status_class) (rate(logging_googleapis_com:user_osv_scanner_requests{monitored_resource=\"cloud_run_revision\", client=~\"${client:pipe}\", command=~\"${command:pipe}\", status_class=~\"4|5\"}[5m])), \"command\", \"legacy/other\", \"command\", \"^$\")",
+          "legendFormat": "{{command}} ({{status_class}}xx)",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "OSV-Scanner 4xx / 5xx Error Rate by Command",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "All-client request rate for container-adjacent (QueryUbuntuPackageMapping) and C/C++ hash-matching (DetermineVersion) endpoints.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Req / s",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 41
+      },
+      "id": 32,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "sum(rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryUbuntuPackageMapping$\"}[5m])) or sum(rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryUbuntuPackageMapping$\"}[5m]))",
+          "legendFormat": "QueryUbuntuPackageMapping",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        },
+        {
+          "expr": "sum(rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"api\", method=~\"(^|.*[._/])DetermineVersion$\"}[5m])) or sum(rate(serviceruntime_googleapis_com:api_request_count{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])DetermineVersion$\"}[5m]))",
+          "legendFormat": "DetermineVersion",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "Ubuntu Binary-to-Source & DetermineVersion QPS (Live GMP)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${gmp_datasource}"
+      },
+      "description": "Latency percentiles from ESPv2 ServiceRuntime metrics for QueryUbuntuPackageMapping and DetermineVersion.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Latency",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 41
+      },
+      "id": 33,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "hideZeros": true,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryUbuntuPackageMapping$\"}[5m]))) or histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryUbuntuPackageMapping$\"}[5m])))",
+          "legendFormat": "Ubuntu B2S P50",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])QueryUbuntuPackageMapping$\"}[5m]))) or histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])QueryUbuntuPackageMapping$\"}[5m])))",
+          "legendFormat": "Ubuntu B2S P95",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])DetermineVersion$\"}[5m]))) or histogram_quantile(0.50, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])DetermineVersion$\"}[5m])))",
+          "legendFormat": "DetermineVersion P50",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"api\", method=~\"(^|.*[._/])DetermineVersion$\"}[5m]))) or histogram_quantile(0.95, sum by(le) (rate(serviceruntime_googleapis_com:api_request_latencies_bucket{monitored_resource=\"produced_api\", method=~\"(^|.*[._/])DetermineVersion$\"}[5m])))",
+          "legendFormat": "DetermineVersion P95",
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${gmp_datasource}"
+          }
+        }
+      ],
+      "title": "Ubuntu Binary-to-Source & DetermineVersion P50 / P95 Latency (Live GMP)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 49
+      },
+      "id": 104,
+      "panels": [],
+      "title": "Inline Cloud Logging (Raw User-Agent & Error Triage)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "googlecloud-logging-datasource",
+        "uid": "cloud-logging"
+      },
+      "description": "Live Google Cloud Logging structured logs table from osv-grpc-v1 access logs showing raw User-Agent strings, exact patch versions, endpoints, and trace IDs for the active environment and dashboard time range.",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 50
+      },
+      "id": 40,
+      "options": {
+        "showHeader": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "googlecloud-logging-datasource",
+            "uid": "cloud-logging"
+          },
+          "query": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"osv-grpc-v1\" AND log_id(\"run.googleapis.com/requests\") AND httpRequest.userAgent=~\"^(osv-scanner([_/]|-api$)|osv-scalibr/)\"",
+          "queryText": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"osv-grpc-v1\" AND log_id(\"run.googleapis.com/requests\") AND httpRequest.userAgent=~\"^(osv-scanner([_/]|-api$)|osv-scalibr/)\"",
+          "refId": "A"
+        }
+      ],
+      "title": "Live OSV-Scanner & SCALIBR Request Logs (Cloud Logging)",
+      "type": "logstable"
+    },
+    {
+      "datasource": {
+        "type": "googlecloud-logging-datasource",
+        "uid": "cloud-logging"
+      },
+      "description": "Live Google Cloud Logging structured logs table filtered to HTTP 4xx/5xx responses for osv-scanner_fix and osv-scanner_scan-image.",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 60
+      },
+      "id": 41,
+      "options": {
+        "showHeader": true
+      },
+      "pluginVersion": "13.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "googlecloud-logging-datasource",
+            "uid": "cloud-logging"
+          },
+          "query": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"osv-grpc-v1\" AND log_id(\"run.googleapis.com/requests\") AND httpRequest.userAgent=~\"^osv-scanner_(fix|scan-image)/\" AND httpRequest.status>=400",
+          "queryText": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"osv-grpc-v1\" AND log_id(\"run.googleapis.com/requests\") AND httpRequest.userAgent=~\"^osv-scanner_(fix|scan-image)/\" AND httpRequest.status>=400",
+          "refId": "A"
+        }
+      ],
+      "title": "Guided Remediation (fix) & Container Scan (scan-image) 4xx / 5xx Logs (Cloud Logging)",
+      "type": "logstable"
+    },
+    {
+      "datasource": null,
+      "description": "Cloud Log Analytics SQL links for multi-day rollups and coverage notes.",
+      "gridPos": {
+        "h": 5,
+        "w": 24,
+        "x": 0,
+        "y": 70
+      },
+      "id": 42,
+      "options": {
+        "content": "### Log Analytics SQL & Coverage Notes\nInline `logstable` panels above query the `Google Cloud Logging` datasource (`uid: cloud-logging`, `googlecloud-logging-datasource` v1.9.0) for the active environment's `defaultProject`. For multi-day distinct patch-version rollups or SQL aggregation, open Cloud Log Analytics or Logs Explorer:\n\n- **Log Analytics SQL**: [Prod (`oss-vdb`)](https://console.cloud.google.com/logs/analytics?project=oss-vdb) \u00b7 [Staging (`oss-vdb-test`)](https://console.cloud.google.com/logs/analytics?project=oss-vdb-test) \u00b7 **Ubuntu Binary-to-Source Callers**: [Prod](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-v1%22%0Alog_id%28%22run.googleapis.com%2Frequests%22%29%0AhttpRequest.requestUrl%3A%22binary-to-source%22?project=oss-vdb) \u00b7 [Staging](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22osv-grpc-v1%22%0Alog_id%28%22run.googleapis.com%2Frequests%22%29%0AhttpRequest.requestUrl%3A%22binary-to-source%22?project=oss-vdb-test)\n- **Metrics source**: `deployment/terraform/modules/osv_api/metrics.tf` (`logging_googleapis_com:user_osv_scanner_requests` and `logging_googleapis_com:user_osv_api_client_requests`) plus live `serviceruntime_googleapis_com` metrics for `QueryUbuntuPackageMapping` and `DetermineVersion`.\n- **Not yet visible in `User-Agent`** (future follow-up in `google/osv-scanner`): `fix` strategy (`relock`, `in-place`, `override`, `interactive`), `--call-analysis`, `--experimental-licenses*`, offline DB (`all.zip`) downloads, and `deps.dev` resolution calls during guided remediation.",
+        "mode": "markdown"
+      },
+      "pluginVersion": "13.4.0",
+      "title": "Log Analytics SQL & Coverage Notes",
+      "type": "text"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 42,
+  "tags": [
+    "osv",
+    "scanner",
+    "api",
+    "adoption"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": false,
+          "text": "GMP (Prometheus)",
+          "value": "gmp"
+        },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Environment",
+        "multi": false,
+        "name": "gmp_datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": "osv-scanner|osv-scanner-api|osv-scalibr",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "hide": 0,
+        "includeAll": true,
+        "label": "Client",
+        "multi": true,
+        "name": "client",
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "osv-scanner",
+            "value": "osv-scanner"
+          },
+          {
+            "selected": false,
+            "text": "osv-scanner-api",
+            "value": "osv-scanner-api"
+          },
+          {
+            "selected": false,
+            "text": "osv-scalibr",
+            "value": "osv-scalibr"
+          }
+        ],
+        "query": "osv-scanner,osv-scanner-api,osv-scalibr",
+        "skipUrlSync": false,
+        "type": "custom"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "hide": 0,
+        "includeAll": true,
+        "label": "Command",
+        "multi": true,
+        "name": "command",
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "scan-source",
+            "value": "scan-source"
+          },
+          {
+            "selected": false,
+            "text": "scan-image (containers)",
+            "value": "scan-image"
+          },
+          {
+            "selected": false,
+            "text": "fix (guided remediation)",
+            "value": "fix"
+          },
+          {
+            "selected": false,
+            "text": "scan",
+            "value": "scan"
+          },
+          {
+            "selected": false,
+            "text": "legacy / untagged",
+            "value": "^$"
+          }
+        ],
+        "query": "scan-source,scan-image (containers) : scan-image,fix (guided remediation) : fix,scan,legacy / untagged : ^$",
+        "skipUrlSync": false,
+        "type": "custom"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
+  },
+  "timezone": "browser",
+  "title": "8. OSV-Scanner Usage & Feature Adoption",
+  "uid": "osv-scanner-usage",
+  "version": 1
+}

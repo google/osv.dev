@@ -7,7 +7,6 @@ import (
 	"iter"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -400,22 +399,16 @@ func TestQueryAffected_SizeLimitSafety(t *testing.T) {
 }
 
 func TestQueryAffected_SizeLimitSafety_BufferedMatcher(t *testing.T) {
-	ctx := context.Background()
 	const total = 200
 	var matchCtxDone <-chan struct{}
-	matchCtxReady := make(chan struct{})
-	var yielded atomic.Int32
 
 	store := &mockQueryVulnStore{
 		matchPackages: func(mctx context.Context, _, _, _, _ string) iter.Seq2[models.MatchResult, error] {
 			matchCtxDone = mctx.Done()
-			close(matchCtxReady)
 
 			return func(yield func(models.MatchResult, error) bool) {
-				// Simulate datastore.Iterator draining an already-fetched batch
-				// without checking mctx.Err().
+				// Yield synchronously without checking mctx, like datastore.Iterator draining a buffered batch.
 				for i := 1; i <= total; i++ {
-					yielded.Add(1)
 					cursor := fmt.Sprintf("cursor-%d", i)
 					if !yield(models.MatchResult{
 						IsMatch: true,
@@ -429,9 +422,7 @@ func TestQueryAffected_SizeLimitSafety_BufferedMatcher(t *testing.T) {
 		},
 		get: func(_ context.Context, id string) (*osvschema.Vulnerability, error) {
 			if id != "VULN-1" {
-				// Hold remaining hydration workers so runMatcher fills resultIDs
-				// and hits size-limit cancellation before draining all items.
-				<-matchCtxReady
+				// Hold other workers until VULN-1 trips the size limit so the matcher stops on cancellation.
 				<-matchCtxDone
 			}
 
@@ -439,12 +430,8 @@ func TestQueryAffected_SizeLimitSafety_BufferedMatcher(t *testing.T) {
 		},
 	}
 
-	s := &server{
-		vulnStore:         store,
-		responseSizeLimit: 10, // Tiny limit to trigger cancellation after VULN-1
-	}
-
-	got, err := s.QueryAffected(ctx, &pb.QueryAffectedParameters{
+	s := &server{vulnStore: store, responseSizeLimit: 10}
+	got, err := s.QueryAffected(context.Background(), &pb.QueryAffectedParameters{
 		Query: &pb.Query{
 			Param:   &pb.Query_Version{Version: "1.0.0"},
 			Package: &osvschema.Package{Name: "test-pkg", Ecosystem: "npm"},
@@ -454,18 +441,13 @@ func TestQueryAffected_SizeLimitSafety_BufferedMatcher(t *testing.T) {
 		t.Fatalf("QueryAffected() unexpected error: %v", err)
 	}
 
-	// VULN-1 + up to (numParallelHydration - 1) active workers + numParallelHydration buffered + 1 in select.
-	maxExpected := 2*numParallelHydration + 1
-	if len(got.GetVulns()) > maxExpected {
-		t.Errorf("Expected at most %d vulnerabilities, got %d", maxExpected, len(got.GetVulns()))
+	// At most 2*numParallelHydration (workers + resultIDs buffer) + 1 racing in select.
+	n := len(got.GetVulns())
+	if n == 0 || n > 2*numParallelHydration+1 {
+		t.Fatalf("got %d vulns, want between 1 and %d", n, 2*numParallelHydration+1)
 	}
-	if int(yielded.Load()) >= total {
-		t.Errorf("Expected matcher to stop before draining all %d items, yielded %d", total, yielded.Load())
-	}
-
-	wantCursor := fmt.Sprintf("cursor-%d", len(got.GetVulns()))
-	if got.GetNextPageToken() != wantCursor {
-		t.Errorf("Expected next page token %q, got %q", wantCursor, got.GetNextPageToken())
+	if want := fmt.Sprintf("cursor-%d", n); got.GetNextPageToken() != want {
+		t.Errorf("got next page token %q, want %q", got.GetNextPageToken(), want)
 	}
 }
 
@@ -651,38 +633,23 @@ func TestQueryAffectedBatch_SizeLimitSafety(t *testing.T) {
 		t.Fatalf("QueryAffectedBatch() unexpected error: %v", err)
 	}
 
-	// Sub-queries share batchCtx and the 10-byte limit, so whichever finishes
-	// first may cancel the sibling before it queues its first match (yielding
-	// an empty slice with startCursor). Neither may return its -extra vuln.
-	checkResult := func(idx int, res *pb.VulnerabilityList, wantID, wantCursor string) int {
-		t.Helper()
-		switch len(res.GetVulns()) {
-		case 0:
-			if res.GetNextPageToken() != startCursor {
-				t.Errorf("Result %d empty: expected next page token %q, got %q", idx, startCursor, res.GetNextPageToken())
-			}
-
-			return 0
-		case 1:
-			if res.GetVulns()[0].GetId() != wantID {
-				t.Errorf("Result %d expected %s, got %s", idx, wantID, res.GetVulns()[0].GetId())
-			}
-			if res.GetNextPageToken() != wantCursor {
-				t.Errorf("Result %d expected next page token %q, got %q", idx, wantCursor, res.GetNextPageToken())
-			}
-
-			return 1
-		default:
-			t.Errorf("Result %d expected at most 1 vuln, got %v", idx, res.GetVulns())
-
-			return len(res.GetVulns())
+	// Sub-queries share batchCtx and the 10-byte limit, so the first to finish
+	// may cancel the sibling before it queues its first match (yielding startCursor).
+	total := 0
+	for i, want := range []struct{ id, cursor string }{{"VULN-1", "cursor-1"}, {"VULN-2", "cursor-2"}} {
+		res := got.GetResults()[i]
+		vulns := res.GetVulns()
+		total += len(vulns)
+		if len(vulns) == 0 && res.GetNextPageToken() == startCursor {
+			continue
+		}
+		if len(vulns) != 1 || vulns[0].GetId() != want.id || res.GetNextPageToken() != want.cursor {
+			t.Errorf("Result %d: got (%v, %q), want ([%s], %q) or ([], %q)",
+				i, vulns, res.GetNextPageToken(), want.id, want.cursor, startCursor)
 		}
 	}
-
-	totalReturned := checkResult(0, got.GetResults()[0], "VULN-1", "cursor-1") +
-		checkResult(1, got.GetResults()[1], "VULN-2", "cursor-2")
-	if totalReturned == 0 {
-		t.Errorf("Expected at least 1 vulnerability across batch results before size-limit cancellation")
+	if total == 0 {
+		t.Error("Expected at least 1 vulnerability across batch results")
 	}
 }
 

@@ -49,6 +49,9 @@ type Repository struct {
 	hashToIndex map[SHA1]int
 	// Store tags to commit index
 	tagToCommit map[string]int
+	// Non-tag refs (e.g. "origin/main", "origin/release/v1.0.0", "HEAD -> main") pointing to each commit index.
+	// Used by tag spur resolution to distinguish active branches from old release branches left on dead-end release tags.
+	branchHeads map[int][]string
 	// For cherry-pick detection: PatchID -> []commit indexes
 	patchIDToCommits map[SHA1][]int
 	// Root commits (commits with no parents)
@@ -87,6 +90,7 @@ func NewRepository(url string) *Repository {
 		URL:              url,
 		hashToIndex:      make(map[SHA1]int),
 		tagToCommit:      make(map[string]int),
+		branchHeads:      make(map[int][]string),
 		patchIDToCommits: make(map[SHA1][]int),
 	}
 
@@ -107,6 +111,7 @@ func LoadRepository(ctx context.Context, repoPath string) (*Repository, error) {
 		repoPath:         repoPath,
 		hashToIndex:      make(map[SHA1]int),
 		tagToCommit:      make(map[string]int),
+		branchHeads:      make(map[int][]string),
 		patchIDToCommits: make(map[SHA1][]int),
 	}
 
@@ -242,18 +247,20 @@ func (r *Repository) buildCommitGraph(ctx context.Context, cache *pb.RepositoryC
 		var childHash SHA1
 		parentHashes := []SHA1{}
 		tags := []string{}
+		var branchRefs []string
 
 		switch len(commitInfo) {
 		case 3:
-			// tags are separated by commas
+			// refs are separated by commas
 			rawRefs := strings.Split(commitInfo[2], ", ")
 			for _, ref := range rawRefs {
 				if ref == "" {
 					continue
 				}
-				// Only keep tags
 				if after, ok := strings.CutPrefix(ref, "tag: "); ok {
 					tags = append(tags, after)
+				} else {
+					branchRefs = append(branchRefs, ref)
 				}
 			}
 
@@ -287,6 +294,9 @@ func (r *Repository) buildCommitGraph(ctx context.Context, cache *pb.RepositoryC
 		childIdx := r.getOrCreateIndex(childHash)
 		commit := r.commits[childIdx]
 		commit.Tags = tags
+		if len(branchRefs) > 0 {
+			r.branchHeads[childIdx] = branchRefs
+		}
 
 		// We want to keep the root commit (no parent) easily accessible for introduced=0
 		if len(parentHashes) == 0 {
@@ -577,7 +587,7 @@ func (r *Repository) expandByCherrypick(commits []int) []int {
 }
 
 // findAncestorRoots returns the subset of r.rootCommits that are ancestors of any of the input commits.
-// It performs a BFS from the input fix commits to find reachable roots.
+// It performs a BFS from the input commits (e.g. fixed and last_affected) to find reachable roots.
 func (r *Repository) findAncestorRoots(from []int) []int {
 	visited := make([]bool, len(r.commits))
 	queue := make([]int, 0, len(from))
@@ -614,6 +624,277 @@ func (r *Repository) findAncestorRoots(from []int) []int {
 	return foundRoots
 }
 
+// Tag spur resolution handles repos (like php-src) that tag releases on short dead-end
+// branches ("spurs") instead of directly on their main/release branches. Because a tagged
+// leaf has no children, a forward walk from an INTRODUCED leaf cannot reach later affected
+// commits, and a FIXED or LAST_AFFECTED leaf cannot stop traversal from continuing along
+// the parent branch.
+
+// normalizeNameForTagMatch normalizes a ref or tag name so branch and tag names can be compared consistently.
+func normalizeNameForTagMatch(name string) string {
+	// Strip remote or folder prefixes (e.g. "origin/release/v1.2.3" -> "v1.2.3").
+	if idx := strings.LastIndexByte(name, '/'); idx >= 0 {
+		name = name[idx+1:]
+	}
+	name = strings.ToLower(name)
+	// Strip an optional leading 'v' before a version digit (e.g. "v1.2.3" -> "1.2.3").
+	if len(name) > 1 && name[0] == 'v' && name[1] >= '0' && name[1] <= '9' {
+		name = name[1:]
+	}
+
+	return name
+}
+
+// normalizeBranchRefForTagMatch normalizes a branch ref name for comparison against release tags.
+// Returns false for symbolic HEAD refs so they are always treated as active branches.
+func normalizeBranchRefForTagMatch(ref string) (string, bool) {
+	// Symbolic HEAD refs (e.g. "HEAD", "origin/HEAD") never correspond to an old release branch.
+	if ref == "HEAD" || strings.HasSuffix(ref, "/HEAD") || strings.Contains(ref, "/HEAD -> ") {
+		return "", false
+	}
+	// Strip local checkout prefix (e.g. "HEAD -> main" -> "main").
+	ref = strings.TrimPrefix(ref, "HEAD -> ")
+	norm := normalizeNameForTagMatch(ref)
+	if norm == "" {
+		return "", false
+	}
+
+	return norm, true
+}
+
+// hasActiveBranchHead reports whether commitIdx is pointed to by an active branch head.
+// An active branch head is a continuing branch (e.g. "origin/main", "origin/release-1.0"), as opposed to an old release branch left on a tag spur (e.g. "origin/v1.0.0" for tag "v1.0.0").
+// It is done by comparing each normalized branch ref on commitIdx against leafTags; any non-matching ref means an active branch.
+func (r *Repository) hasActiveBranchHead(commitIdx int, leafTags []string) bool {
+	refs := r.branchHeads[commitIdx]
+	if len(refs) == 0 {
+		return false
+	}
+	for _, ref := range refs {
+		normRef, ok := normalizeBranchRefForTagMatch(ref)
+		// Symbolic HEAD refs can't match a release tag, so treat them as active.
+		if !ok {
+			return true
+		}
+		matched := false
+		for _, tag := range leafTags {
+			if normRef == normalizeNameForTagMatch(tag) {
+				matched = true
+				break
+			}
+		}
+		// Found a branch ref that does not match any tag on this release spur.
+		if !matched {
+			return true
+		}
+	}
+
+	return false
+}
+
+// findTagSpurFork walks backward along first parents from a tagged leaf commit (up to maxLength steps) to find where the release spur branched off its parent branch.
+// Returns (forkIdx, spurEntry, true), where forkIdx is the parent-branch commit and spurEntry is the first commit of the spur.
+func (r *Repository) findTagSpurFork(commitIdx, maxLength int) (int, int, bool) {
+	if maxLength <= 0 || commitIdx < 0 || commitIdx >= len(r.commits) || commitIdx >= len(r.commitGraph) {
+		return 0, 0, false
+	}
+	leafTags := r.commits[commitIdx].Tags
+	// Only resolve dead-end tagged leaves; interior on-branch commits and untagged leaves are unchanged.
+	if len(r.commitGraph[commitIdx]) > 0 || len(leafTags) == 0 {
+		return 0, 0, false
+	}
+	// Do not climb off an active branch tip (e.g. "origin/main" carrying tag "v2.0.0"), while still allowing an old release branch matching the tag (e.g. "origin/v2.0.0").
+	if r.hasActiveBranchHead(commitIdx, leafTags) {
+		return 0, 0, false
+	}
+
+	curr := commitIdx
+	for range maxLength {
+		parents := r.commits[curr].Parents
+		// Reached a root commit with no qualifying fork along the path.
+		if len(parents) == 0 {
+			return 0, 0, false
+		}
+		forkCandidate := parents[0]
+
+		for _, sibling := range r.commitGraph[forkCandidate] {
+			if sibling == curr {
+				continue
+			}
+			if r.isBranchContinuation(forkCandidate, sibling, maxLength) {
+				return forkCandidate, curr, true
+			}
+		}
+
+		// Stop before climbing past an active branch head with no continuing sibling yet (e.g. a freshly cut release spur off "origin/release-1.0" before any follow-up commits land).
+		if r.hasActiveBranchHead(forkCandidate, leafTags) {
+			return 0, 0, false
+		}
+
+		curr = forkCandidate
+	}
+
+	return 0, 0, false
+}
+
+// isBranchContinuation reports whether sibling directly continues forkIdx's own branch
+// (rather than being a cross-branch merge or a throwaway RC tag spur).
+func (r *Repository) isBranchContinuation(forkIdx, sibling, maxLength int) bool {
+	// Must have forkIdx as its first parent: a non-first-parent merge means forkIdx was merged
+	// into another branch rather than continuing its own (nor carrying fixes made on the spur).
+	parents := r.commits[sibling].Parents
+	if len(parents) == 0 || parents[0] != forkIdx {
+		return false
+	}
+
+	// Exclude dead-end tag-only chains (e.g. sibling RC spurs cut from the same fork).
+	return !r.isTagOnlyChain(sibling, maxLength)
+}
+
+// isTagOnlyChain reports whether idx starts a short dead-end release tag chain (such as an RC spur) rather than a real continuing branch.
+// Returns true only if following single children reaches a tagged leaf within maxLength commits without splitting or passing through an active branch head.
+func (r *Repository) isTagOnlyChain(idx, maxLength int) bool {
+	var branchHeadCommits []int
+	curr := idx
+	for range maxLength {
+		// Record any commits with branch refs along the chain; we can only check if they match the leaf's tags once we reach the leaf.
+		if len(r.branchHeads[curr]) > 0 {
+			branchHeadCommits = append(branchHeadCommits, curr)
+		}
+		children := r.commitGraph[curr]
+		// Reached a dead-end leaf: it counts as a tag-only chain only if it is tagged and none of the recorded branch refs belong to an active branch.
+		if len(children) == 0 {
+			leafTags := r.commits[curr].Tags
+			if len(leafTags) == 0 {
+				return false
+			}
+			for _, bhIdx := range branchHeadCommits {
+				if r.hasActiveBranchHead(bhIdx, leafTags) {
+					return false
+				}
+			}
+
+			return true
+		}
+		// Chain splits further (e.g. a sub-fork or diamond merge): conservatively treat as a real branch.
+		if len(children) > 1 {
+			return false
+		}
+		curr = children[0]
+	}
+
+	return false
+}
+
+// resolveTagSpurContinuations returns extra parent-branch commits to mark as FIXED for
+// FIXED or LAST_AFFECTED events that land on off-branch tag leaves.
+// Marks the parent branch's continuing child after the fork (not the fork commit or spur
+// itself) so earlier sibling tags (like RCs) and LAST_AFFECTED tags stay affected.
+func (r *Repository) resolveTagSpurContinuations(events, introduced []int, maxLength int) []int {
+	if len(events) == 0 {
+		return nil
+	}
+
+	introSet := make(map[int]struct{}, len(introduced))
+	for _, idx := range introduced {
+		introSet[idx] = struct{}{}
+	}
+
+	seen := make(map[int]struct{}, len(events))
+	var extraFixes []int
+	for _, idx := range events {
+		forkIdx, spurEntry, ok := r.findTagSpurFork(idx, maxLength)
+		if !ok {
+			continue
+		}
+
+		for _, sibling := range r.commitGraph[forkIdx] {
+			// Skip the tag's own spur so earlier spur tags (e.g. RC2) and LAST_AFFECTED leaves stay affected.
+			if sibling == spurEntry {
+				continue
+			}
+			if !r.isBranchContinuation(forkIdx, sibling, maxLength) {
+				continue
+			}
+			// Skip if an INTRODUCED event starts at sibling (e.g. an adjacent regression FIXED: tag0, INTRODUCED: tag1),
+			// otherwise shifting the fix boundary forward to sibling would cancel out the new range.
+			if _, isIntro := introSet[sibling]; isIntro {
+				continue
+			}
+			if _, exists := seen[sibling]; exists {
+				continue
+			}
+
+			seen[sibling] = struct{}{}
+			extraFixes = append(extraFixes, sibling)
+		}
+	}
+
+	return extraFixes
+}
+
+// resolveTagSpurIntroduced returns extra parent-branch fork commits to add to INTRODUCED for
+// off-branch tag leaves, so forward BFS covers both the spur and later commits on the parent
+// branch.
+func (r *Repository) resolveTagSpurIntroduced(introduced, allFixes, lastAffected []int, maxLength int) []int {
+	if len(introduced) == 0 {
+		return nil
+	}
+
+	skipSet := make(map[int]struct{}, len(allFixes)+len(lastAffected))
+	for _, idx := range allFixes {
+		skipSet[idx] = struct{}{}
+	}
+	// lastAffected is passed separately because allFixes only holds children of lastAffected
+	// (never lastAffected itself — and leaf tags have 0 children).
+	for _, idx := range lastAffected {
+		skipSet[idx] = struct{}{}
+	}
+	seen := make(map[int]struct{}, len(introduced))
+	for _, idx := range introduced {
+		seen[idx] = struct{}{}
+	}
+
+	var extraIntro []int
+	for _, idx := range introduced {
+		// Skip expanding to forkIdx when idx is already in allFixes (INTRODUCED == FIXED) or
+		// lastAffected (INTRODUCED == LAST_AFFECTED). In the latter case idx itself still stays
+		// in introduced (matching normal on-branch [X, X] -> [X]); jumping back to forkIdx would
+		// leak into ancestors or upward-merged branches.
+		if _, skip := skipSet[idx]; skip {
+			continue
+		}
+
+		forkIdx, _, ok := r.findTagSpurFork(idx, maxLength)
+		if !ok {
+			continue
+		}
+		// Skip if any commit along the spur up to and including forkIdx is in allFixes or
+		// lastAffected (e.g. FIXED or LAST_AFFECTED on an interior spur commit or main0),
+		// so we don't jump back over an intervening fix boundary onto the parent branch.
+		blocked := false
+		for curr := idx; curr != forkIdx; {
+			curr = r.commits[curr].Parents[0]
+			if _, skip := skipSet[curr]; skip {
+				blocked = true
+				break
+			}
+		}
+		if blocked {
+			continue
+		}
+		// Avoid adding duplicate fork commits (or a fork already present in introduced).
+		if _, exists := seen[forkIdx]; exists {
+			continue
+		}
+
+		seen[forkIdx] = struct{}{}
+		extraIntro = append(extraIntro, forkIdx)
+	}
+
+	return extraIntro
+}
+
 type cherrypickedHashes struct {
 	Introduced []string
 	Fixed      []string
@@ -621,24 +902,26 @@ type cherrypickedHashes struct {
 }
 
 type resolvedEvents struct {
-	// Introduced commits (from input) + cherrypicked intro commits (if enabled) + resolved roots (if there is intro=0)
+	// Introduced commits (from input) + cherry-picked intro commits + resolved roots (intro=0)
+	// + parent-branch fork commits for introduced tag spurs if ResolveTagSpurs is enabled.
 	introduced []int
-	// Fixed commits (from input) + children of last_affected commits (from input) + cherrypick of fixed commit (if enabled)
+	// Fixed commits (from input) + children of last_affected commits + cherry-picked fixed commits
+	// + fork continuation children for fixed/last_affected tag spurs if enabled.
 	allFixes []int
 	// Cherrypicked commit hash strings (excluding original input commits)
 	cherrypicked cherrypickedHashes
 }
 
 // resolveEvents parses and expands SeparatedEvents into lists of introduced and fixed commits
-// In case of intro=0, it will not include root commits that are not ancestors of any fixed commits
-func (r *Repository) resolveEvents(ctx context.Context, se *SeparatedEvents, cherrypickIntro, cherrypickFixed bool) resolvedEvents {
+// In case of intro=0, it will not include root commits that are not ancestors of any fixed or last_affected commits
+func (r *Repository) resolveEvents(ctx context.Context, se *SeparatedEvents, opts AffectedWalkOptions) resolvedEvents {
 	// Parsing and expanding fixed events first because we need them to find relevant roots for intro=0
 	fixed := r.parseHashes(ctx, se.Fixed)
 	lastAffected := r.parseHashes(ctx, se.LastAffected)
 
 	var cherrypickedFixedHashes []string
 	// lastAffected should not be expanded because it does not imply a "fix" commit that can be cherrypicked to other branches
-	if cherrypickFixed {
+	if opts.CherrypickFixed {
 		newFixed := r.expandByCherrypick(fixed)
 		cherrypickedFixedHashes = r.hexHashes(newFixed)
 		fixed = append(fixed, newFixed...)
@@ -646,7 +929,7 @@ func (r *Repository) resolveEvents(ctx context.Context, se *SeparatedEvents, che
 
 	// Fixed commits and children of last affected are both in this list
 	// For graph traversal sake they are both considered the fix
-	allFixes := make([]int, 0, len(se.Fixed)+len(se.LastAffected))
+	allFixes := make([]int, 0, len(fixed)+len(lastAffected))
 	allFixes = append(allFixes, fixed...)
 	for _, idx := range lastAffected {
 		if idx < len(r.commitGraph) {
@@ -667,20 +950,51 @@ func (r *Repository) resolveEvents(ctx context.Context, se *SeparatedEvents, che
 	introduced := r.parseHashes(ctx, filteredIntro)
 
 	if hasIntroZero {
-		if len(allFixes) > 0 {
-			// If there are fixes, introduced=0 should only include root commits that are ancestors of the fixes
-			introduced = append(introduced, r.findAncestorRoots(allFixes)...)
+		// Seed ancestor-root lookup with both allFixes and lastAffected itself, because a leaf
+		// last_affected commit (such as an off-branch release tag) has 0 children in allFixes.
+		if len(allFixes) > 0 || len(lastAffected) > 0 {
+			targets := make([]int, 0, len(allFixes)+len(lastAffected))
+			targets = append(targets, allFixes...)
+			targets = append(targets, lastAffected...)
+			introduced = append(introduced, r.findAncestorRoots(targets)...)
 		} else {
-			// If there are no fixes, then introduced=0 means all root commits
+			// If there are no fixes or last_affected events, then introduced=0 means all root commits
 			introduced = append(introduced, r.rootCommits...)
 		}
 	}
 
 	var cherrypickedIntroHashes []string
-	if cherrypickIntro {
+	if opts.CherrypickIntroduced {
 		newIntro := r.expandByCherrypick(introduced)
 		cherrypickedIntroHashes = r.hexHashes(newIntro)
 		introduced = append(introduced, newIntro...)
+	}
+
+	// Run tag spur resolution after cherry-pick expansion so synthetic fork anchors
+	// are never cherry-pick expanded or reported as cherry-picked events.
+	if opts.ResolveTagSpurs {
+		// Range validation lives in parseAffectedWalkOptions; default 0 here for direct Go callers.
+		maxSpurLength := opts.ResolveTagSpurMaxLength
+		if maxSpurLength == 0 {
+			maxSpurLength = defaultResolveTagSpurMaxLength
+		}
+		// Resolve introduced before fixed/last_affected so continuation fixes skip any commit
+		// that would collide with an INTRODUCED commit (e.g. an adjacent regression range).
+		extraIntro := r.resolveTagSpurIntroduced(introduced, allFixes, lastAffected, maxSpurLength)
+		if len(extraIntro) > 0 {
+			logger.DebugContext(ctx, "Resolved introduced tag spurs", slog.Any("extraIntro", r.hexHashes(extraIntro)), slog.Int("maxSpurLength", maxSpurLength))
+			introduced = append(introduced, extraIntro...)
+		}
+		extraFixes := r.resolveTagSpurContinuations(fixed, introduced, maxSpurLength)
+		if len(extraFixes) > 0 {
+			logger.DebugContext(ctx, "Resolved fixed tag spurs", slog.Any("extraFixes", r.hexHashes(extraFixes)), slog.Int("maxSpurLength", maxSpurLength))
+			allFixes = append(allFixes, extraFixes...)
+		}
+		extraLastAffectedFixes := r.resolveTagSpurContinuations(lastAffected, introduced, maxSpurLength)
+		if len(extraLastAffectedFixes) > 0 {
+			logger.DebugContext(ctx, "Resolved last_affected tag spurs", slog.Any("extraFixes", r.hexHashes(extraLastAffectedFixes)), slog.Int("maxSpurLength", maxSpurLength))
+			allFixes = append(allFixes, extraLastAffectedFixes...)
+		}
 	}
 
 	return resolvedEvents{
@@ -697,11 +1011,11 @@ func (r *Repository) resolveEvents(ctx context.Context, se *SeparatedEvents, che
 // It also returns two slices of hex hashes for newly identified cherry-picked introduced and fixed commits.
 // A commit is affected when: from at least one introduced that is an ancestor of the commit, there is no path between them that passes through a fix.
 // A fix can either be a fixed commit, or the children of a lastAffected commit.
-func (r *Repository) Affected(ctx context.Context, se *SeparatedEvents, cherrypickIntro, cherrypickFixed bool) ([]*Commit, cherrypickedHashes) {
+func (r *Repository) Affected(ctx context.Context, se *SeparatedEvents, opts AffectedWalkOptions) ([]*Commit, cherrypickedHashes) {
 	logger.DebugContext(ctx, "Starting affected commits (all branches) walking")
 	start := time.Now()
 
-	resEvents := r.resolveEvents(ctx, se, cherrypickIntro, cherrypickFixed)
+	resEvents := r.resolveEvents(ctx, se, opts)
 	introduced, allFixes := resEvents.introduced, resEvents.allFixes
 
 	logger.DebugContext(ctx, "Resolved affected commit events to walk", slog.Any("introduced", introduced), slog.Any("allFixes", allFixes))

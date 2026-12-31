@@ -63,6 +63,14 @@ message AffectedCommitsRequest {
     bool force_update = 6;
     bool consider_all_branches = 7;
     string ref_id = 8; // Optional reference ID for tracing
+    // Optional pre-walk tag spur resolution for repositories that tag releases on dead-end off-branch commits.
+    // Enabling resolve_tag_spurs forces consider_all_branches = true.
+
+    // Resolve off-branch release tag spurs for INTRODUCED, FIXED, and LAST_AFFECTED events.
+    bool resolve_tag_spurs = 9;
+    // Max length (in commits) of a release tag spur in this repo.
+    // Valid range: [0, 100] (0 uses the default of 1; negative values are rejected).
+    int32 resolve_tag_spur_max_length = 10;
 }
 
 message FileChange {

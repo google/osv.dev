@@ -34,12 +34,14 @@ import (
 const startCursor = "RklSU1RfUEFHRV9UT0tFTg=="
 
 const (
-	maxSingleQueryTimeout   = 20 * time.Second
-	maxSingleQueryResponses = 3000
-	maxBatchQueries         = 1000
-	maxBatchQueryTimeout    = 35 * time.Second
-	maxBatchQueryResponses  = 1000
-	numParallelHydration    = 20
+	maxSingleQueryTimeout     = 20 * time.Second
+	maxSingleQueryResponses   = 3000
+	maxBatchQueries           = 1000
+	maxBatchQueryTimeout      = 35 * time.Second
+	maxBatchQueryResponses    = 1000
+	maxBatchConcurrentQueries = 64
+	maxBatchHydrationWorkers  = 64
+	numParallelHydration      = 20
 
 	// Soft limit on response size - this is just to signal to stop matching,
 	// so it can be exceeded by quite a lot (so we use a relatively conservative number).
@@ -75,6 +77,9 @@ func (s *server) QueryAffected(ctx context.Context, params *pb.QueryAffectedPara
 		return nil, err
 	}
 
+	pool := newHydrationPool(numParallelHydration)
+	defer pool.close()
+
 	estimatedSizeBytes := new(atomic.Int64)
 	vulns, nextToken, err := s.streamAndHydrate(
 		ctx,
@@ -84,6 +89,7 @@ func (s *server) QueryAffected(ctx context.Context, params *pb.QueryAffectedPara
 		matchCancel,
 		s.vulnStore.GetFull,
 		estimatedSizeBytes,
+		pool,
 	)
 	if err != nil {
 		if panicErr, ok := errors.AsType[*safe.PanicError](err); ok {
@@ -264,40 +270,72 @@ func (s *server) QueryAffectedBatch(ctx context.Context, params *pb.QueryAffecte
 		iters[commitIndices[i]] = it
 	}
 
-	for i, matcherIter := range iters {
-		go safe.Func(func(r any, stack []byte) {
-			resultsChan <- &queryAndHydrateResult{
-				idx: i,
-				err: &safe.PanicError{Value: r, Stack: stack},
-			}
-		}, func() {
-			if queryInfos[i] == nil {
-				// handling unknown PURL types
-				resultsChan <- &queryAndHydrateResult{
-					idx:       i,
-					vulns:     []*osvschema.Vulnerability{},
-					nextToken: "",
-					err:       nil,
+	if len(iters) > 0 {
+		pool := newHydrationPool(min(len(iters)*numParallelHydration, maxBatchHydrationWorkers))
+		jobs := make(chan int, len(iters))
+		for i := range iters {
+			jobs <- i
+		}
+		close(jobs)
+
+		var workersWG sync.WaitGroup
+		numWorkers := min(len(iters), maxBatchConcurrentQueries)
+		for range numWorkers {
+			workersWG.Go(func() {
+				for i := range jobs {
+					if pipelineCtx.Err() != nil {
+						resultsChan <- &queryAndHydrateResult{
+							idx: i,
+							err: status.Error(codes.Internal, context.Cause(pipelineCtx).Error()),
+						}
+
+						continue
+					}
+					safe.Func(func(r any, stack []byte) {
+						resultsChan <- &queryAndHydrateResult{
+							idx: i,
+							err: &safe.PanicError{Value: r, Stack: stack},
+						}
+					}, func() {
+						if queryInfos[i] == nil {
+							// handling unknown PURL types
+							resultsChan <- &queryAndHydrateResult{
+								idx:       i,
+								vulns:     []*osvschema.Vulnerability{},
+								nextToken: "",
+								err:       nil,
+							}
+
+							return
+						}
+
+						vulns, nextToken, err := s.streamAndHydrate(
+							pipelineCtx,
+							iters[i],
+							queries[i].GetPageToken(),
+							maxBatchQueryResponses,
+							matchCancel,
+							hydrate,
+							estimatedSizeBytes,
+							pool,
+						)
+						resultsChan <- &queryAndHydrateResult{
+							idx:       i,
+							vulns:     vulns,
+							nextToken: nextToken,
+							err:       err,
+						}
+					})()
 				}
+			})
+		}
 
-				return
-			}
-
-			vulns, nextToken, err := s.streamAndHydrate(
-				pipelineCtx,
-				matcherIter,
-				queries[i].GetPageToken(),
-				maxBatchQueryResponses,
-				matchCancel,
-				hydrate,
-				estimatedSizeBytes)
-			resultsChan <- &queryAndHydrateResult{
-				idx:       i,
-				vulns:     vulns,
-				nextToken: nextToken,
-				err:       err,
-			}
-		})()
+		// Close the shared hydration pool asynchronously once all query workers finish
+		// so early error returns do not block waiting on slow background iterators.
+		go func() {
+			workersWG.Wait()
+			pool.close()
+		}()
 	}
 
 	list := &pb.BatchVulnerabilityList{}
@@ -480,6 +518,60 @@ type hydratedResult struct {
 	err   error
 }
 
+type hydrateTask struct {
+	ctx     context.Context //nolint:containedctx // task passed over worker pool channel
+	mv      matchVuln
+	hydrate hydrateFunc
+	out     chan<- hydratedResult
+	wg      *sync.WaitGroup
+}
+
+// hydrationPool bounds total concurrent hydration goroutines across a single query or batch.
+type hydrationPool struct {
+	tasks chan hydrateTask
+	wg    sync.WaitGroup
+}
+
+func newHydrationPool(workers int) *hydrationPool {
+	p := &hydrationPool{
+		tasks: make(chan hydrateTask, workers),
+	}
+	for range workers {
+		p.wg.Go(func() {
+			for task := range p.tasks {
+				p.runTask(task)
+			}
+		})
+	}
+
+	return p
+}
+
+func (p *hydrationPool) runTask(task hydrateTask) {
+	defer task.wg.Done()
+	if task.ctx.Err() != nil {
+		return
+	}
+	safe.Func(func(r any, stack []byte) {
+		task.out <- hydratedResult{
+			err: &safe.PanicError{Value: r, Stack: stack},
+		}
+	}, func() {
+		v, err := task.hydrate(task.ctx, task.mv.id)
+		if err != nil {
+			task.out <- hydratedResult{index: task.mv.index, err: err, id: task.mv.id}
+
+			return
+		}
+		task.out <- hydratedResult{index: task.mv.index, v: v, id: task.mv.id}
+	})()
+}
+
+func (p *hydrationPool) close() {
+	close(p.tasks)
+	p.wg.Wait()
+}
+
 func (s *server) streamAndHydrate(
 	ctx context.Context,
 	matcher iter.Seq2[models.MatchResult, error],
@@ -488,18 +580,19 @@ func (s *server) streamAndHydrate(
 	matchCancel context.CancelFunc,
 	hydrate hydrateFunc,
 	estimatedSizeBytes *atomic.Int64,
+	pool *hydrationPool,
 ) ([]*osvschema.Vulnerability, string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 
-	matchResult := s.runMatcher(ctx, matcher, initialCursor, limit, cancel)
-	hydratedCh := s.hydrateParallel(ctx, matchResult.resultIDsCh, hydrate)
-	vulns, err := s.collectAndSort(ctx, hydratedCh, limit, cancel, matchCancel, estimatedSizeBytes)
+	matchResult := s.runMatcher(ctx, matcher, initialCursor, limit, cancel, hydrate, pool)
+	vulns, err := s.collectAndSort(ctx, matchResult.hydratedCh, cancel, matchCancel, estimatedSizeBytes)
+	pageToken := matchResult.getPageToken()
 	if err != nil {
 		return nil, "", err
 	}
 
-	return vulns, matchResult.getPageToken(), nil
+	return vulns, pageToken, nil
 }
 
 // resolveMatcherIterator returns a matcher iterator for the given query info.
@@ -520,29 +613,33 @@ func (s *server) resolveMatcherIterator(ctx context.Context, qi parsedQueryInfo)
 }
 
 type matcherResult struct {
-	resultIDsCh  <-chan matchVuln
+	hydratedCh   <-chan hydratedResult
 	getPageToken func() string
 }
 
-// runMatcher runs the matcher and returns the results over a channel, along with a function to get the next page token.
-// The returned cancel function can be used to cancel the matcher.
-// The getPageToken function will block until the matcher is finished.
+// runMatcher runs the matcher, dispatches matched vulnerability IDs to pool for
+// parallel hydration, and returns the hydrated results channel along with a
+// function that blocks until the matcher exits and returns the next page token.
 func (s *server) runMatcher(
 	ctx context.Context,
 	matcher iter.Seq2[models.MatchResult, error],
 	startTok string,
 	limit int,
 	cancel context.CancelCauseFunc,
+	hydrate hydrateFunc,
+	pool *hydrationPool,
 ) matcherResult {
-	resultIDs := make(chan matchVuln, numParallelHydration)
+	hydrated := make(chan hydratedResult, numParallelHydration)
 	done := make(chan struct{})
 	currentCursor := func() string { return startTok }
 	if startTok == "" {
 		currentCursor = func() string { return startCursor }
 	}
 	go func() {
+		var queryWG sync.WaitGroup
 		defer close(done)
-		defer close(resultIDs)
+		defer close(hydrated)
+		defer queryWG.Wait()
 		safe.Func(func(r any, stack []byte) {
 			cancel(&safe.PanicError{Value: r, Stack: stack})
 		}, func() {
@@ -565,10 +662,19 @@ func (s *server) runMatcher(
 				if !match.IsMatch {
 					continue
 				}
+				queryWG.Add(1)
 				select {
 				case <-ctx.Done():
+					queryWG.Done()
+
 					return
-				case resultIDs <- matchVuln{id: match.ID, index: idx}:
+				case pool.tasks <- hydrateTask{
+					ctx:     ctx,
+					mv:      matchVuln{id: match.ID, index: idx},
+					hydrate: hydrate,
+					out:     hydrated,
+					wg:      &queryWG,
+				}:
 					idx++
 					if idx >= limit {
 						return
@@ -581,7 +687,7 @@ func (s *server) runMatcher(
 	}()
 
 	return matcherResult{
-		resultIDsCh: resultIDs,
+		hydratedCh: hydrated,
 		// Capturing the function lets us read the last value of the cursor after the goroutine has terminated.
 		getPageToken: func() string {
 			<-done // Block until matcher is finished
@@ -590,51 +696,17 @@ func (s *server) runMatcher(
 	}
 }
 
-// hydrateParallel hydrates the vulnerability IDs in parallel.
-// It uses numParallelHydration workers to hydrate the vulnerabilities.
-// Each worker pulls a vulnerability ID from the resultIDs channel and hydrates it.
-// If the context is cancelled, the worker will stop.
-// It returns the hydrated vulnerabilities over the hydrated channel.
-func (s *server) hydrateParallel(ctx context.Context, resultIDs <-chan matchVuln, hydrate hydrateFunc) <-chan hydratedResult {
-	hydrated := make(chan hydratedResult, numParallelHydration)
-	var wg sync.WaitGroup
-	onPanic := func(r any, stack []byte) {
-		hydrated <- hydratedResult{
-			err: &safe.PanicError{Value: r, Stack: stack},
-		}
-	}
-	for range numParallelHydration {
-		wg.Go(safe.Func(onPanic, func() {
-			for mv := range resultIDs {
-				v, err := hydrate(ctx, mv.id)
-				if err != nil {
-					hydrated <- hydratedResult{index: mv.index, err: err, id: mv.id}
-					continue
-				}
-				hydrated <- hydratedResult{index: mv.index, v: v, id: mv.id}
-			}
-		}))
-	}
-	go func() {
-		wg.Wait()
-		close(hydrated)
-	}()
-
-	return hydrated
-}
-
 // collectAndSort collects the hydrated vulnerabilities and sorts them by index.
 // It calls matchCancel if the estimated response size limit is reached.
 // It aborts the query if any of the vulnerabilities fail to hydrate.
 // It returns the sorted vulnerabilities and an error if any.
 func (s *server) collectAndSort(ctx context.Context,
 	hydrated <-chan hydratedResult,
-	limit int,
 	cancel context.CancelCauseFunc,
 	matchCancel context.CancelFunc,
 	estimatedSizeBytes *atomic.Int64,
 ) ([]*osvschema.Vulnerability, error) {
-	unordered := make([]hydratedResult, 0, limit)
+	var unordered []hydratedResult
 	loggedSize := false
 	for res := range hydrated {
 		if res.err != nil {

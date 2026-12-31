@@ -7,6 +7,7 @@ import (
 	"iter"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -971,6 +972,129 @@ func TestQueryAffectedBatch_WorkerPanicPropagation(t *testing.T) {
 	_, err := s.QueryAffectedBatch(ctx, params)
 	if err == nil {
 		t.Fatalf("Expected error, got nil")
+	}
+	st, ok := status.FromError(err)
+	if !ok {
+		t.Fatalf("Expected gRPC status error, got %v", err)
+	}
+	if st.Code() != codes.Internal {
+		t.Errorf("Expected gRPC code Internal, got %v", st.Code())
+	}
+	if !strings.Contains(st.Message(), "internal server error") {
+		t.Errorf("Expected error message to contain 'internal server error', got %q", st.Message())
+	}
+}
+
+func recordMax(maxVal *atomic.Int32, cur int32) {
+	for {
+		prev := maxVal.Load()
+		if cur <= prev || maxVal.CompareAndSwap(prev, cur) {
+			return
+		}
+	}
+}
+
+func TestQueryAffectedBatch_BoundedConcurrency(t *testing.T) {
+	ctx := context.Background()
+	modTime := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+
+	var activeQueries, maxQueries atomic.Int32
+	var activeHydrations, maxHydrations atomic.Int32
+
+	store := &mockQueryVulnStore{
+		matchPackages: func(_ context.Context, _, name, _, _ string) iter.Seq2[models.MatchResult, error] {
+			return func(yield func(models.MatchResult, error) bool) {
+				recordMax(&maxQueries, activeQueries.Add(1))
+				defer activeQueries.Add(-1)
+				time.Sleep(2 * time.Millisecond)
+				for j := range 2 {
+					if !yield(models.MatchResult{
+						IsMatch: true,
+						ID:      fmt.Sprintf("%s-VULN-%d", name, j),
+					}, nil) {
+						return
+					}
+				}
+			}
+		},
+		getModified: func(_ context.Context, _ string) (time.Time, error) {
+			recordMax(&maxHydrations, activeHydrations.Add(1))
+			defer activeHydrations.Add(-1)
+			time.Sleep(2 * time.Millisecond)
+
+			return modTime, nil
+		},
+	}
+
+	s := &server{vulnStore: store}
+	const numQueries = 300
+	queries := make([]*pb.Query, numQueries)
+	for i := range queries {
+		queries[i] = &pb.Query{
+			Param:   &pb.Query_Version{Version: "1.0.0"},
+			Package: &osvschema.Package{Name: fmt.Sprintf("pkg-%d", i), Ecosystem: "npm"},
+		}
+	}
+
+	got, err := s.QueryAffectedBatch(ctx, &pb.QueryAffectedBatchParameters{
+		Query: &pb.BatchQuery{Queries: queries},
+	})
+	if err != nil {
+		t.Fatalf("QueryAffectedBatch() unexpected error: %v", err)
+	}
+	if len(got.GetResults()) != numQueries {
+		t.Fatalf("len(Results) = %d, want %d", len(got.GetResults()), numQueries)
+	}
+	for i, res := range got.GetResults() {
+		if len(res.GetVulns()) != 2 {
+			t.Fatalf("result %d: len(Vulns) = %d, want 2", i, len(res.GetVulns()))
+		}
+		for j := range 2 {
+			wantID := fmt.Sprintf("pkg-%d-VULN-%d", i, j)
+			if res.GetVulns()[j].GetId() != wantID {
+				t.Errorf("result %d vuln %d: got %q, want %q", i, j, res.GetVulns()[j].GetId(), wantID)
+			}
+		}
+	}
+	if gotMax := int(maxQueries.Load()); gotMax > maxBatchConcurrentQueries {
+		t.Errorf("peak concurrent queries = %d, exceeds limit %d", gotMax, maxBatchConcurrentQueries)
+	}
+	if gotMax := int(maxHydrations.Load()); gotMax > maxBatchHydrationWorkers {
+		t.Errorf("peak concurrent hydrations = %d, exceeds limit %d", gotMax, maxBatchHydrationWorkers)
+	}
+}
+
+func TestQueryAffectedBatch_HydrationPanicPropagation(t *testing.T) {
+	ctx := context.Background()
+	store := &mockQueryVulnStore{
+		matchPackages: func(_ context.Context, _, name, _, _ string) iter.Seq2[models.MatchResult, error] {
+			return func(yield func(models.MatchResult, error) bool) {
+				yield(models.MatchResult{IsMatch: true, ID: name + "-VULN"}, nil)
+			}
+		},
+		getModified: func(_ context.Context, id string) (time.Time, error) {
+			if id == "pkg-5-VULN" {
+				panic("hydration crash")
+			}
+
+			return time.Now(), nil
+		},
+	}
+
+	s := &server{vulnStore: store}
+	queries := make([]*pb.Query, 100)
+	for i := range queries {
+		queries[i] = &pb.Query{
+			Param:   &pb.Query_Version{Version: "1.0.0"},
+			Package: &osvschema.Package{Name: fmt.Sprintf("pkg-%d", i), Ecosystem: "npm"},
+		}
+	}
+
+	_, err := s.QueryAffectedBatch(ctx, &pb.QueryAffectedBatchParameters{
+		Query: &pb.BatchQuery{Queries: queries},
+	})
+	if err == nil {
+		t.Fatal("Expected error, got nil")
 	}
 	st, ok := status.FromError(err)
 	if !ok {

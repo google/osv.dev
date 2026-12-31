@@ -143,21 +143,6 @@ func readRecordFromFile(jsonPath string) (*osvschema.Vulnerability, *Metadata, e
 
 // readRecordFromDisk finds and reads an OSV record and its optional companion .meta.yaml.
 func (ds *DevStore) readRecordFromDisk(id string) (*osvschema.Vulnerability, *Metadata, error) {
-	// Exact filename match
-	exactPath := filepath.Join(ds.dataDir, id+".json")
-	if _, err := os.Stat(exactPath); err == nil {
-		return readRecordFromFile(exactPath)
-	}
-
-	sanitizedID := strings.ReplaceAll(id, ":", "_")
-	if sanitizedID != id {
-		underscorePath := filepath.Join(ds.dataDir, sanitizedID+".json")
-		if _, err := os.Stat(underscorePath); err == nil {
-			return readRecordFromFile(underscorePath)
-		}
-	}
-
-	// Case-insensitive match in dataDir
 	entries, err := os.ReadDir(ds.dataDir)
 	if err != nil {
 		return nil, nil, err
@@ -167,9 +152,9 @@ func (ds *DevStore) readRecordFromDisk(id string) (*osvschema.Vulnerability, *Me
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
 			continue
 		}
-		stem := strings.TrimSuffix(entry.Name(), ".json")
-		if strings.EqualFold(stem, id) || strings.EqualFold(stem, sanitizedID) {
-			return readRecordFromFile(filepath.Join(ds.dataDir, entry.Name()))
+		vuln, meta, err := readRecordFromFile(filepath.Join(ds.dataDir, entry.Name()))
+		if err == nil && strings.EqualFold(vuln.GetId(), id) {
+			return vuln, meta, nil
 		}
 	}
 

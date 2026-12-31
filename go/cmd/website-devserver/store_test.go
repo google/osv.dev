@@ -63,6 +63,26 @@ func TestDevStore_GetVulnerability(t *testing.T) {
 	})
 }
 
+func TestDevStore_FilenameDiffersFromID(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmpDir, "some-name.json"), []byte(`{"id": "TEST-1"}`), 0600); err != nil {
+		t.Fatalf("failed to write test file: %v", err)
+	}
+
+	store, err := NewDevStore(tmpDir, "")
+	if err != nil {
+		t.Fatalf("failed to create DevStore: %v", err)
+	}
+
+	for id, want := range map[string]bool{"TEST-1": true, "some-name": false} {
+		if got, err := store.Exists(context.Background(), id); err != nil || got != want {
+			t.Errorf("Exists(%q) = %v, %v; want %v", id, got, err, want)
+		}
+	}
+}
+
 func TestDevStore_SourceRepository(t *testing.T) {
 	t.Parallel()
 

@@ -3207,6 +3207,10 @@
           "modified": "<RFC3339 date with the year 2026>"
         },
         {
+          "id": "DEBIAN-CVE-2026-107495",
+          "modified": "<RFC3339 date with the year 2026>"
+        },
+        {
           "id": "DEBIAN-CVE-2026-107496",
           "modified": "<RFC3339 date with the year 2026>"
         },
@@ -3232,6 +3236,14 @@
         },
         {
           "id": "DEBIAN-CVE-2026-124709",
+          "modified": "<RFC3339 date with the year 2026>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-133887",
+          "modified": "<RFC3339 date with the year 2026>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-136763",
           "modified": "<RFC3339 date with the year 2026>"
         },
         {
@@ -3400,6 +3412,10 @@
         },
         {
           "id": "DEBIAN-CVE-2026-63076",
+          "modified": "<RFC3339 date with the year 2026>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-72896",
           "modified": "<RFC3339 date with the year 2026>"
         },
         {
@@ -3628,6 +3644,26 @@
           "modified": "<RFC3339 date with the year 2026>"
         },
         {
+          "id": "DEBIAN-CVE-2026-118860",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-118861",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-118862",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-118863",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-118864",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
           "id": "DEBIAN-CVE-2026-12087",
           "modified": "<RFC3339 date with the year 2026>"
         },
@@ -3652,6 +3688,10 @@
           "modified": "<RFC3339 date with the year 2026>"
         },
         {
+          "id": "DEBIAN-CVE-2026-140091",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
           "id": "DEBIAN-CVE-2026-147836",
           "modified": "<RFC3339 date with the year 2026>"
         },
@@ -3674,6 +3714,34 @@
         {
           "id": "DEBIAN-CVE-2026-15534",
           "modified": "<RFC3339 date with the year 2026>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-160808",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-160809",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-160810",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-160812",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-160813",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-161207",
+          "modified": "<RFC3339 date with the year 2027>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-162488",
+          "modified": "<RFC3339 date with the year 2027>"
         },
         {
           "id": "DEBIAN-CVE-2026-19487",
@@ -3726,6 +3794,10 @@
         {
           "id": "DEBIAN-CVE-2026-8376",
           "modified": "<RFC3339 date with the year 2026>"
+        },
+        {
+          "id": "DEBIAN-CVE-2026-93469",
+          "modified": "<RFC3339 date with the year 2027>"
         },
         {
           "id": "DEBIAN-CVE-2026-9538",

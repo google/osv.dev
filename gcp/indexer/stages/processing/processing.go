@@ -143,12 +143,18 @@ func (s *Stage) processGit(ctx context.Context, repoInfo *preparation.Result) er
 
 	var fileResults []*FileResult
 	if err := filepath.Walk(repoDir, func(p string, info fs.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
 		if info.IsDir() {
 			if _, ok := vendoredLibNames[strings.ToLower(info.Name())]; ok {
 				// Ignore vendored libraries, as they can cause bad matches.
 				return filepath.SkipDir
 			}
 
+			return nil
+		}
+		if !info.Mode().IsRegular() {
 			return nil
 		}
 

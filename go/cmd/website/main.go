@@ -140,8 +140,9 @@ func run() error {
 		apiURL = "api.osv.dev"
 	}
 
+	disableTriage := project == "oss-vdb"
 	secretKey := os.Getenv("SESSION_SECRET_KEY")
-	if secretKey == "" && !bypassOAuth {
+	if !disableTriage && secretKey == "" && !bypassOAuth {
 		logger.WarnContext(ctx, "SESSION_SECRET_KEY environment variable is not set, authentication will not work")
 	}
 
@@ -158,9 +159,11 @@ func run() error {
 		APIURL:               apiURL,
 		RequestTimeout:       requestTimeout,
 		RedirectLinterToTest: redirectLinterToTest,
+		DisableTriage:        disableTriage,
 		Auth: website.AuthConfig{
 			ClientID:     os.Getenv("GOOGLE_OAUTH_CLIENT_ID"),
 			ClientSecret: os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET"),
+			RedirectURL:  strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_REDIRECT_URL")),
 			SecretKey:    secretKey,
 			BypassOAuth:  bypassOAuth,
 		},

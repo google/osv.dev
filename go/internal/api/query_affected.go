@@ -132,9 +132,13 @@ func (s *server) logQueryInfo(ctx context.Context, queryInfo parsedQueryInfo, is
 }
 
 func (s *server) QueryAffectedBatch(ctx context.Context, params *pb.QueryAffectedBatchParameters) (*pb.BatchVulnerabilityList, error) {
+	queries := params.GetQuery().GetQueries()
+	if len(queries) > maxBatchQueries {
+		return nil, status.Error(codes.InvalidArgument, "too many queries")
+	}
+
 	// collect the queryInfo for each query
 	var firstErr error
-	queries := params.GetQuery().GetQueries()
 	queryInfos := make([]*parsedQueryInfo, len(queries))
 	for i, query := range queries {
 		info, err := s.parseQuery(query)
@@ -164,9 +168,6 @@ func (s *server) QueryAffectedBatch(ctx context.Context, params *pb.QueryAffecte
 	s.logBatchQueryInfo(ctx, queryInfos)
 	if s.verboseLogs {
 		logger.InfoContext(ctx, "full batch query", slog.Any("query", params.GetQuery()))
-	}
-	if len(queryInfos) > maxBatchQueries {
-		return nil, status.Error(codes.InvalidArgument, "too many queries")
 	}
 	if firstErr != nil {
 		return nil, firstErr

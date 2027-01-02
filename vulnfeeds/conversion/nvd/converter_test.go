@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sort"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -430,5 +432,101 @@ func TestIsLinuxKernelURL(t *testing.T) {
 				t.Errorf("IsLinuxKernelURL(%q) = %v, want %v", tt.url, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestFindRepos_DeduplicatesReferenceLookups(t *testing.T) {
+	var gitterCalls atomic.Int64
+	gitterServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		gitterCalls.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer gitterServer.Close()
+	t.Setenv("GITTER_HOST", gitterServer.URL)
+
+	var headCalls atomic.Int64
+	customClient := &http.Client{
+		Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodHead {
+				headCalls.Add(1)
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       http.NoBody,
+					Request:    req,
+				}, nil
+			}
+			// Forward Gitter requests to the local test server.
+			return http.DefaultTransport.RoundTrip(req)
+		}),
+	}
+
+	cve := models.NVDCVE{
+		ID: "CVE-2026-99999",
+		References: []models.Reference{
+			{URL: "https://github.com/example/untagged-repo/issues/1"},
+		},
+		Configurations: []models.Config{
+			{
+				Nodes: []models.Node{
+					{
+						Operator: "OR",
+						CPEMatch: []models.CPEMatch{
+							{Vulnerable: true, Criteria: "cpe:2.3:a:vendor1:prod1:1.0:*:*:*:*:*:*:*"},
+							{Vulnerable: true, Criteria: "cpe:2.3:a:vendor2:prod2:1.0:*:*:*:*:*:*:*"},
+							{Vulnerable: true, Criteria: "cpe:2.3:a:vendor3:prod3:1.0:*:*:*:*:*:*:*"},
+							{Vulnerable: true, Criteria: "cpe:2.3:a:vendor4:prod4:1.0:*:*:*:*:*:*:*"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	vpCache := c.NewVPRepoCache()
+	repoTagsCache := &git.InMemoryRepoTagsCache{}
+	metrics := &models.ConversionMetrics{CVEID: cve.ID, CNA: "nvd"}
+
+	repos := FindRepos(cve, vpCache, repoTagsCache, metrics, customClient)
+	if len(repos) != 0 {
+		t.Fatalf("expected no repos for untagged repo, got %v", repos)
+	}
+	if got := headCalls.Load(); got != 1 {
+		t.Errorf("HEAD canonical link requests = %d, want 1", got)
+	}
+	if got := gitterCalls.Load(); got != 1 {
+		t.Errorf("Gitter /tags requests = %d, want 1", got)
+	}
+}
+
+func TestFindRepos_DeterministicVPOrder(t *testing.T) {
+	vpCache := c.NewVPRepoCache()
+	vpCache.Set(c.VendorProduct{Vendor: "beta", Product: "app"}, []string{"https://github.com/beta/app"})
+	vpCache.Set(c.VendorProduct{Vendor: "alpha", Product: "app"}, []string{"https://github.com/alpha/app"})
+
+	cve := models.NVDCVE{
+		ID: "CVE-2026-88888",
+		Configurations: []models.Config{
+			{
+				Nodes: []models.Node{
+					{
+						Operator: "OR",
+						CPEMatch: []models.CPEMatch{
+							{Vulnerable: true, Criteria: "cpe:2.3:a:beta:app:1.0:*:*:*:*:*:*:*"},
+							{Vulnerable: true, Criteria: "cpe:2.3:a:alpha:app:1.0:*:*:*:*:*:*:*"},
+							{Vulnerable: true, Criteria: "cpe:2.3:a:unknown:app:1.0:*:*:*:*:*:*:*"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	want := []string{"https://github.com/alpha/app", "https://github.com/beta/app"}
+	for range 10 {
+		metrics := &models.ConversionMetrics{CVEID: cve.ID, CNA: "nvd"}
+		got := FindRepos(cve, vpCache, &git.InMemoryRepoTagsCache{}, metrics, http.DefaultClient)
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Fatalf("FindRepos() mismatch (-want +got):\n%s", diff)
+		}
 	}
 }

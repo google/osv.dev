@@ -48,6 +48,9 @@ func main() {
 		metricsDir = outDir
 	}
 	cveID := cve.Metadata.CVEID
+	if err := cveID.Validate(); err != nil {
+		logger.Fatal("Invalid CVE ID", slog.String("cve", string(cveID)), slog.Any("err", err))
+	}
 	err = os.MkdirAll(outDir, 0755)
 	if err != nil {
 		logger.Warn("Failed to create dir", slog.Any("err", err))

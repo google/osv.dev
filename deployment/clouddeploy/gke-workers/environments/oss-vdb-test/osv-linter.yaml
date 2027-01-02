@@ -12,6 +12,7 @@ spec:
     spec:
       template:
         spec:
+          serviceAccountName: osv-worker
           containers:
           - name: osv-linter
             image: osv-linter
@@ -19,6 +20,10 @@ spec:
             env:
             - name: GOOGLE_CLOUD_PROJECT
               value: "oss-vdb-test"
+            - name: OSV_VULNERABILITIES_BUCKET
+              value: "osv-test-vulnerabilities"
+            - name: OSV_LINTER_BUCKET
+              value: "osv-test-public-import-logs"
             args:
             - "--dry-run=false"
             resources:

@@ -139,7 +139,17 @@ func main() {
 		logger.Fatal("Failed to load existing IDs", slog.Any("err", err))
 	}
 
+	outRoot, err := os.OpenRoot(*outDir)
+	if err != nil {
+		logger.Fatal("Failed to open output dir", slog.String("path", *outDir), slog.Any("err", err))
+	}
+	defer outRoot.Close()
+
 	for _, cve := range parsed.Vulnerabilities {
+		if err := cve.CVE.ID.Validate(); err != nil {
+			logger.Warn("Skipping CVE with invalid ID", slog.String("cve", string(cve.CVE.ID)), slog.Any("err", err))
+			continue
+		}
 		if falsePositives.CheckID(string(cve.CVE.ID)) {
 			logger.Info("Skipping as a false positive", slog.String("cve", string(cve.CVE.ID)))
 			continue
@@ -178,39 +188,40 @@ func main() {
 				continue
 			}
 
-			pkgDir := filepath.Join(*outDir, pkg)
-			err = os.MkdirAll(pkgDir, 0755)
-			if err != nil {
+			if pkg == "" || pkg == "." || pkg == ".." || strings.ContainsAny(pkg, "/\\") {
+				logger.Warn("Skipping package with invalid name", slog.String("cve", string(cve.CVE.ID)), slog.String("package", pkg))
+				continue
+			}
+			if err := outRoot.MkdirAll(pkg, 0755); err != nil {
 				logger.Fatal("Failed to create dir", slog.Any("err", err))
 			}
 
-			vulnPath := filepath.Join(pkgDir, v.Id+extension)
-			if _, err := os.Stat(vulnPath); err == nil {
-				logger.Info("Skipping as it already exists", slog.String("path", vulnPath))
+			vulnRelPath := filepath.Join(pkg, v.Id+extension)
+			if _, err := outRoot.Stat(vulnRelPath); err == nil {
+				logger.Info("Skipping as it already exists", slog.String("path", vulnRelPath))
 				continue
 			}
 
 			if len(metrics.Notes) > 0 && *withoutNotes {
-				logger.Info("Skipping as there are notes associated with it", slog.String("path", vulnPath))
+				logger.Info("Skipping as there are notes associated with it", slog.String("path", vulnRelPath))
 				continue
 			}
 
-			f, err := os.Create(vulnPath)
+			f, err := outRoot.Create(vulnRelPath)
 			if err != nil {
-				logger.Fatal("Failed to open for writing", slog.String("path", vulnPath), slog.Any("err", err))
+				logger.Fatal("Failed to open for writing", slog.String("path", vulnRelPath), slog.Any("err", err))
 			}
 			defer f.Close()
 			err = v.ToYAML(f)
 			if err != nil {
-				logger.Panic("Failed to write", slog.String("path", vulnPath), slog.Any("err", err))
+				logger.Panic("Failed to write", slog.String("path", vulnRelPath), slog.Any("err", err))
 			}
 
 			// If there are notes that require human intervention, write them to the end of the YAML.
 			if len(metrics.Notes) > 0 {
-				notesPath := filepath.Join(pkgDir, v.Id+".notes")
 				_, err = f.WriteString("\n# <Vulnfeeds Notes>\n# " + strings.Join(metrics.Notes, "\n# "))
 				if err != nil {
-					logger.Panic("Failed to write", slog.String("path", notesPath), slog.Any("err", err))
+					logger.Panic("Failed to write", slog.String("path", vulnRelPath), slog.Any("err", err))
 				}
 			}
 		}

@@ -14,10 +14,12 @@
 """Cloud function for publishing PyPI vulnerabilities."""
 import base64
 import json
+import sys
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.hazmat.primitives.hashes import SHA256
+import functions_framework
 from google.cloud import secretmanager
 import requests
 
@@ -36,11 +38,10 @@ def _get_private_key():
   return json.loads(response.payload.data)
 
 
-def publish(event, context):
+@functions_framework.cloud_event
+def publish(cloud_event):
   """Publish PyPI vulnerability."""
-  del context
-
-  data = json.loads(base64.b64decode(event['data']))
+  data = json.loads(base64.b64decode(cloud_event.data['message']['data']))
   vulnerability = osv.parse_vulnerability_from_dict(data)
 
   key_data = _get_private_key()
@@ -91,6 +92,7 @@ def publish(event, context):
   signature = private_key.sign(
       data=request, signature_algorithm=ECDSA(algorithm=SHA256()))
   headers = {
+      'Content-Type': 'application/json',
       'VULN-PUBLIC-KEY-IDENTIFIER': key_data['id'],
       'VULN-PUBLIC-KEY-SIGNATURE': base64.b64encode(signature).decode(),
   }
@@ -98,4 +100,9 @@ def publish(event, context):
   print(f'Posting {vulnerability.id} to PyPI:', request.decode())
   response = requests.post(
       _ENDPOINT, data=request, headers=headers, timeout=_TIMEOUT)
+  if not response.ok:
+    print(
+        f'Failed to post {vulnerability.id} to PyPI '
+        f'(status {response.status_code}): {response.text}',
+        file=sys.stderr)
   response.raise_for_status()

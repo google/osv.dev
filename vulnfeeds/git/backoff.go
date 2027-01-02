@@ -22,30 +22,17 @@ import (
 	"github.com/sethvargo/go-retry"
 )
 
-type loggingBackoff struct {
-	retry.Backoff
-
-	attempt int
-	opName  string
-}
-
-func (b *loggingBackoff) Next() (time.Duration, bool) {
-	next, stop := b.Backoff.Next()
-	b.attempt++
-	if !stop {
-		logger.Debug("Retrying operation",
-			slog.String("operation", b.opName),
-			slog.Int("attempt", b.attempt),
-			slog.String("backoff", next.String()),
-		)
-	}
-
-	return next, stop
-}
-
 func newLoggingBackoff(b retry.Backoff, opName string) retry.Backoff {
-	return &loggingBackoff{
-		Backoff: b,
-		opName:  opName,
+	return func(attempt uint64) (time.Duration, bool) {
+		next, stop := b(attempt)
+		if !stop {
+			logger.Debug("Retrying operation",
+				slog.String("operation", opName),
+				slog.Uint64("attempt", attempt+1),
+				slog.String("backoff", next.String()),
+			)
+		}
+
+		return next, stop
 	}
 }

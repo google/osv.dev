@@ -5,6 +5,7 @@ metadata:
 spec:
   template:
     spec:
+      serviceAccountName: osv-worker
       containers:
       - name: recoverer
         env:
@@ -16,3 +17,6 @@ spec:
             value: "recovery"
           - name: WORKER_TASK_TOPIC
             value: "osv-work"
+          # There's no dedicated reimport pool for private-osv - just send to default pool.
+          - name: REIMPORT_TASK_POOL
+            value: "default"

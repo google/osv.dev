@@ -6,7 +6,7 @@ metadata:
     cronLastSuccessfulTimeMins: "180"
 spec:
   timeZone: Australia/Sydney
-  schedule: "0 * * * *"
+  schedule: "5 * * * *"
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:

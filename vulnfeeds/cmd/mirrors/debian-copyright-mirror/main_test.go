@@ -97,6 +97,81 @@ func TestExtractUnstableCopyright(t *testing.T) {
 			prefixFilter: "main/",
 			expected:     nil,
 		},
+		{
+			name: "Rejects traversal and unsafe characters with main/ filter",
+			yamlContent: `
+traversal:
+  unstable:
+  - main/../../../../../../etc/cron.d/unstable_copyright
+internal-dotdot:
+  unstable:
+  - main/a/b/../../c/unstable_copyright
+dot-segment:
+  unstable:
+  - main/./a/pkg/unstable_copyright
+double-slash:
+  unstable:
+  - main//a/pkg/unstable_copyright
+whitespace:
+  unstable:
+  - main/a/pkg name/unstable_copyright
+embedded-double-quote:
+  unstable:
+  - main/a/pkg"bar/unstable_copyright
+embedded-single-quote:
+  unstable:
+  - main/a/pkg'bar/unstable_copyright
+backslash:
+  unstable:
+  - main/a\b/unstable_copyright
+curl-glob-braces:
+  unstable:
+  - main/a/{b,c}/unstable_copyright
+curl-glob-brackets:
+  unstable:
+  - main/a/[0-9]/unstable_copyright
+mixed-fallback:
+  unstable:
+  - main/../../etc/unstable_copyright
+  - main/m/mixed-fallback/unstable_copyright
+g++:
+  unstable:
+  - main/g/g++/unstable_copyright
+python3.13:
+  unstable:
+  - main/p/python3.13/unstable_copyright
+`,
+			prefixFilter: "main/",
+			expected: []string{
+				"main/m/mixed-fallback/unstable_copyright",
+				"main/g/g++/unstable_copyright",
+				"main/p/python3.13/unstable_copyright",
+			},
+		},
+		{
+			name: "Rejects absolute, relative, and leading-dash paths without filter",
+			yamlContent: `
+abs:
+  unstable:
+  - /etc/cron.d/unstable_copyright
+parent:
+  unstable:
+  - ../etc/unstable_copyright
+dot-prefix:
+  unstable:
+  - ./main/a/pkg/unstable_copyright
+dash-prefix:
+  unstable:
+  - -evil/unstable_copyright
+valid:
+  unstable:
+  - non-free/v/valid/unstable_copyright
+`,
+			prefixFilter: "",
+			expected: []string{
+				"non-free/v/valid/unstable_copyright",
+			},
+		},
 	}
 
 	for _, tt := range tests {

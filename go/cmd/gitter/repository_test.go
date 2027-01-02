@@ -1520,6 +1520,10 @@ func TestGetLocalTags(t *testing.T) {
 }
 
 func TestGetRemoteTags(t *testing.T) {
+	origProtocols := gitAllowedProtocols
+	gitAllowedProtocols = "file"
+	t.Cleanup(func() { gitAllowedProtocols = origProtocols })
+
 	tests := []struct {
 		name      string
 		setupFunc func(t *testing.T, url string) string

@@ -7,34 +7,20 @@ import (
 	"strings"
 
 	"github.com/google/osv.dev/go/internal/models"
+	"github.com/google/osv.dev/go/internal/osvutil/schema"
 	"github.com/google/osv.dev/go/logger"
 )
 
-var validIDRegex = regexp.MustCompile(`^[a-zA-Z0-9:_.-]+$`)
-
-// isValidID reports whether id uses only characters permitted by the OSV schema
-// (^[a-zA-Z0-9:_.-]+$) and is not a relative path segment ("." or "..").
+// isValidID reports whether id uses only characters permitted by the OSV schema,
+// is within the maximum ID length, and is not a relative path segment ("." or "..").
 func isValidID(id string) bool {
-	if id == "." || id == ".." {
-		return false
-	}
-
-	return validIDRegex.MatchString(id)
+	return schema.IsValidID(id)
 }
 
 // hasValidPrefix reports whether name starts with any of the configured ID prefixes
 // (or returns true when no prefixes are configured).
 func hasValidPrefix(name string, idPrefixes []string) bool {
-	if len(idPrefixes) == 0 {
-		return true
-	}
-	for _, prefix := range idPrefixes {
-		if strings.HasPrefix(name, prefix) {
-			return true
-		}
-	}
-
-	return false
+	return schema.HasValidPrefix(name, idPrefixes)
 }
 
 func compileIgnorePatterns(sourceRepo *models.SourceRepository) []*regexp.Regexp {

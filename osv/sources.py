@@ -62,6 +62,18 @@ def repo_path(repo):
   return os.path.dirname(repo.path.rstrip(os.sep))
 
 
+def is_safe_repo_path(repo_root: str, file_path: str) -> bool:
+  """Return True if file_path stays within repo_root without symlinks."""
+  real_root = os.path.realpath(repo_root)
+  rel_path = os.path.relpath(
+      os.path.abspath(file_path), os.path.abspath(repo_root))
+  candidate = os.path.normpath(os.path.join(real_root, rel_path))
+  return (candidate != real_root and
+          os.path.commonpath([real_root, candidate]) == real_root and
+          not os.path.islink(candidate) and
+          os.path.realpath(candidate) == candidate)
+
+
 class NoDatesSafeLoader(yaml.SafeLoader):
   """
   Safe YAML loader that removes datetime autoparsing
@@ -92,6 +104,8 @@ NoDatesSafeLoader.remove_implicit_resolver('tag:yaml.org,2002:timestamp')
 
 def _parse_vulnerability_dict(path: str) -> dict:
   """Parse a vulnerability file into a dict."""
+  if os.path.islink(path):
+    raise ValueError(f'Refusing symlink: {path}')
   with open(path) as f:
     ext = os.path.splitext(path)[1]
     if ext in YAML_EXTENSIONS:
@@ -177,11 +191,12 @@ def parse_vulnerability_from_dict(data: dict,
                                  ) -> vulnerability_pb2.Vulnerability:
   """Parse vulnerability from dict."""
   data = _get_nested_vulnerability(data, key_path)
+  if not isinstance(data, dict):
+    raise ValueError('Vulnerability entry must be a dict.')
   try:
     jsonschema.validate(data, load_schema())
   except jsonschema.exceptions.ValidationError as e:
     logging.warning('Failed to validate loaded OSV entry: %s', e.message)
-    logging.warning('Invalid data: %s', data)
     if strict:  # Reraise the error if strict
       raise
 
@@ -231,6 +246,8 @@ def vulnerability_to_dict(
 def _write_vulnerability_dict(data: dict, output_path: str,
                               modified_date_timestamp: float):
   """Write a vulnerability dict to disk."""
+  if os.path.islink(output_path):
+    raise ValueError(f'Refusing symlink: {output_path}')
   with open(output_path, 'w') as f:
     ext = os.path.splitext(output_path)[1]
     if ext in YAML_EXTENSIONS:
@@ -309,14 +326,13 @@ def push_source_changes(repo,
       commit = repo.head.peel()
       repos.reset_repo(repo, git_callbacks, True)
 
-      for path, expected_hash in expected_hashes.items():
+      for path, expected_hash in (expected_hashes or {}).items():
         current_hash = sha256(path)
         if current_hash != expected_hash:
           logging.warning(
               'Upstream hash for %s changed (expected=%s vs current=%s)', path,
               expected_hash, current_hash)
-
-          continue
+          return False
 
       # Then cherrypick our original commit.
       repo.cherrypick(commit.id)
@@ -342,6 +358,8 @@ def git_author():
 
 def sha256(file_path):
   """Computes sha256 sum."""
+  if os.path.islink(file_path):
+    raise ValueError(f'Refusing symlink: {file_path}')
   hasher = hashlib.sha256()
   with open(file_path, 'rb') as f:
     hasher.update(f.read())

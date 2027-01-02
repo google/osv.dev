@@ -151,6 +151,40 @@ func TestClassifyReferences(t *testing.T) {
 				{Url: "https://example.com/some/valid/link", Type: osvschema.Reference_ARTICLE},
 			},
 		},
+		{
+			refData: []models.Reference{
+				{
+					URL: "git://git@gitlab.com:gitlab-org/gitlab.git",
+				},
+				{
+					URL: "git@github.com:org/repo.git",
+				},
+				{
+					URL: "not-a-valid-uri",
+				},
+				{
+					URL: "https://example.com/foo\\bar",
+				},
+			},
+			references: []*osvschema.Reference{
+				{Url: "https://github.com/org/repo.git", Type: osvschema.Reference_PACKAGE},
+				{Url: "https://gitlab.com/gitlab-org/gitlab.git", Type: osvschema.Reference_PACKAGE},
+			},
+		},
+		{
+			refData: []models.Reference{
+				{
+					URL: "git://git@gitlab.com:gitlab-org/gitlab.git",
+				},
+				{
+					URL:  "https://gitlab.com/gitlab-org/gitlab.git",
+					Tags: []string{"patch"},
+				},
+			},
+			references: []*osvschema.Reference{
+				{Url: "https://gitlab.com/gitlab-org/gitlab.git", Type: osvschema.Reference_FIX},
+			},
+		},
 	}
 	for _, tc := range testcases {
 		references := ClassifyReferences(tc.refData)
@@ -160,6 +194,127 @@ func TestClassifyReferences(t *testing.T) {
 		if !reflect.DeepEqual(references, tc.references) {
 			t.Errorf("ClassifyReferences for %+v was incorrect, got: %+v, expected: %+v", tc.refData, references, tc.references)
 		}
+	}
+}
+
+func TestNormalizeReferenceURL(t *testing.T) {
+	tests := []struct {
+		name   string
+		rawURL string
+		want   string
+		wantOK bool
+	}{
+		{
+			name:   "valid https url",
+			rawURL: "https://gitlab.com/gitlab-org/gitlab/-/issues/517693",
+			want:   "https://gitlab.com/gitlab-org/gitlab/-/issues/517693",
+			wantOK: true,
+		},
+		{
+			name:   "valid git scheme url",
+			rawURL: "git://git.gnupg.org/libksba.git",
+			want:   "git://git.gnupg.org/libksba.git",
+			wantOK: true,
+		},
+		{
+			name:   "valid ssh url with numeric port",
+			rawURL: "ssh://git@github.com:22/org/repo.git",
+			want:   "ssh://git@github.com:22/org/repo.git",
+			wantOK: true,
+		},
+		{
+			name:   "malformed git scheme with scp syntax",
+			rawURL: "git://git@gitlab.com:gitlab-org/gitlab.git",
+			want:   "https://gitlab.com/gitlab-org/gitlab.git",
+			wantOK: true,
+		},
+		{
+			name:   "malformed ssh scheme with scp syntax",
+			rawURL: "ssh://git@github.com:org/repo.git",
+			want:   "https://github.com/org/repo.git",
+			wantOK: true,
+		},
+		{
+			name:   "malformed git+ssh scheme with scp syntax",
+			rawURL: "git+ssh://git@gitlab.com:gitlab-org/gitlab.git",
+			want:   "https://gitlab.com/gitlab-org/gitlab.git",
+			wantOK: true,
+		},
+		{
+			name:   "malformed git scheme with digit-prefixed org",
+			rawURL: "git://git@github.com:1password/repo.git",
+			want:   "https://github.com/1password/repo.git",
+			wantOK: true,
+		},
+		{
+			name:   "bare scp git url",
+			rawURL: "git@github.com:org/repo.git",
+			want:   "https://github.com/org/repo.git",
+			wantOK: true,
+		},
+		{
+			name:   "bare scp git url with numeric org",
+			rawURL: "git@github.com:123/repo.git",
+			want:   "https://github.com/123/repo.git",
+			wantOK: true,
+		},
+		{
+			name:   "trims surrounding whitespace",
+			rawURL: "  https://example.com/advisory  ",
+			want:   "https://example.com/advisory",
+			wantOK: true,
+		},
+		{
+			name:   "empty string",
+			rawURL: "",
+			want:   "",
+			wantOK: false,
+		},
+		{
+			name:   "whitespace only",
+			rawURL: "   ",
+			want:   "",
+			wantOK: false,
+		},
+		{
+			name:   "missing scheme",
+			rawURL: "example.com/advisory",
+			want:   "",
+			wantOK: false,
+		},
+		{
+			name:   "invalid port",
+			rawURL: "https://example.com:notaport/advisory",
+			want:   "",
+			wantOK: false,
+		},
+		{
+			name:   "contains backslash",
+			rawURL: `https://example.com/foo\bar`,
+			want:   "",
+			wantOK: false,
+		},
+		{
+			name:   "bare scp git url with leading slash",
+			rawURL: "git@github.com:/org/repo.git",
+			want:   "https://github.com/org/repo.git",
+			wantOK: true,
+		},
+		{
+			name:   "scp git url with invalid backslash after rewrite",
+			rawURL: `git@github.com:org/foo\bar`,
+			want:   "",
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := NormalizeReferenceURL(tc.rawURL)
+			if got != tc.want || ok != tc.wantOK {
+				t.Errorf("NormalizeReferenceURL(%q) = (%q, %v), want (%q, %v)", tc.rawURL, got, ok, tc.want, tc.wantOK)
+			}
+		})
 	}
 }
 
@@ -185,23 +340,171 @@ func loadTestData2(cveName string) models.Vulnerability {
 }
 
 func TestExtractAliases(t *testing.T) {
-	// TODO: convert to table based test
-	cveItem := loadTestData2("CVE-2022-36037")
-	aliases, related := ExtractReferencedVulns(cveItem.CVE.ID, cveItem.CVE.ID, cveItem.CVE.References)
-	if !utility.SliceEqual(aliases, []string{"GHSA-3f89-869f-5w76"}) || !utility.SliceEqual(related, []string{}) {
-		t.Errorf("Aliases not extracted, got %v, but expected %v.", aliases, []string{"GHSA-3f89-869f-5w76"})
+	cve202236037 := loadTestData2("CVE-2022-36037")
+	cve202236749 := loadTestData2("CVE-2022-36749")
+	cve202447177 := loadTestData2("CVE-2024-47177")
+
+	tests := []struct {
+		name            string
+		id              models.CVEID
+		cveID           models.CVEID
+		refs            []models.Reference
+		expectedAliases []string
+		expectedRelated []string
+	}{
+		{
+			name:            "CVE-2022-36037 single GHSA alias",
+			id:              cve202236037.CVE.ID,
+			cveID:           cve202236037.CVE.ID,
+			refs:            cve202236037.CVE.References,
+			expectedAliases: []string{"GHSA-3f89-869f-5w76"},
+			expectedRelated: []string{},
+		},
+		{
+			name:            "CVE-2022-36749 no aliases",
+			id:              cve202236749.CVE.ID,
+			cveID:           cve202236749.CVE.ID,
+			refs:            cve202236749.CVE.References,
+			expectedAliases: []string{},
+			expectedRelated: []string{},
+		},
+		{
+			name:            "CVE-2024-47177 multiple GHSAs go to related",
+			id:              cve202447177.CVE.ID,
+			cveID:           cve202447177.CVE.ID,
+			refs:            cve202447177.CVE.References,
+			expectedAliases: []string{},
+			expectedRelated: []string{"GHSA-7xfx-47qg-grp6", "GHSA-p9rh-jxmq-gq47", "GHSA-rj88-6mr5-rcw8", "GHSA-w63j-6g73-wmg5"},
+		},
+		{
+			name:  "CVE-2020-7647 percent-encoded trailing commas rejected",
+			id:    "CVE-2020-7647",
+			cveID: "CVE-2020-7647",
+			refs: []models.Reference{
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-IOJOOBY-568806%2C"},
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-ORGJOOBY-568807%2C"},
+				{URL: "https://github.com/jooby-project/jooby/commit/34f526028e6cd0652125baa33936ffb6a8a4a009"},
+			},
+			expectedAliases: []string{},
+			expectedRelated: []string{},
+		},
+		{
+			name:  "Single Snyk URL with literal trailing comma rejected",
+			id:    "CVE-2020-7647",
+			cveID: "CVE-2020-7647",
+			refs: []models.Reference{
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-IOJOOBY-568806,"},
+			},
+			expectedAliases: []string{},
+			expectedRelated: []string{},
+		},
+		{
+			name:  "Valid Snyk URL extracted as alias",
+			id:    "CVE-2020-7647",
+			cveID: "CVE-2020-7647",
+			refs: []models.Reference{
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-IOJOOBY-568806"},
+			},
+			expectedAliases: []string{"SNYK-JAVA-IOJOOBY-568806"},
+			expectedRelated: []string{},
+		},
+		{
+			name:  "Mix of valid and malformed Snyk URLs keeps only valid ID",
+			id:    "CVE-2020-7647",
+			cveID: "CVE-2020-7647",
+			refs: []models.Reference{
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-IOJOOBY-568806"},
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-ORGJOOBY-568807%2C"},
+			},
+			expectedAliases: []string{"SNYK-JAVA-IOJOOBY-568806"},
+			expectedRelated: []string{},
+		},
+		{
+			name:  "Invalid characters in GHSA and Snyk URLs rejected",
+			id:    "CVE-2025-0001",
+			cveID: "CVE-2025-0001",
+			refs: []models.Reference{
+				{URL: "https://github.com/advisories/GHSA-fr26-qjc8-mvjx,"},
+				{URL: "https://github.com/advisories/GHSA-fr26-qjc8-mvjx%2C"},
+				{URL: "https://github.com/org/repo/security/advisories/GHSA-624f-cqvr-3qw4%20"},
+				{URL: "https://github.com/advisories/GHSA-fr26-qjc8-mvjx)"},
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-IOJOOBY-568806;"},
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-IOJOOBY-568806%0A"},
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-IOJOOBY-568806%252C"},
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-IOJOOBY-568806é"},
+			},
+			expectedAliases: []string{},
+			expectedRelated: []string{},
+		},
+		{
+			name:  "All permitted OSV ID characters accepted",
+			id:    "CVE-2025-0002",
+			cveID: "CVE-2025-0002",
+			refs: []models.Reference{
+				{URL: "https://snyk.io/vuln/SNYK-JAVA-io.jooby_1:2-568806"},
+			},
+			expectedAliases: []string{"SNYK-JAVA-io.jooby_1:2-568806"},
+			expectedRelated: []string{},
+		},
+		{
+			name:            "Distinct valid cveID added to aliases",
+			id:              "PYSEC-2025-1",
+			cveID:           "CVE-2025-0003",
+			refs:            nil,
+			expectedAliases: []string{"CVE-2025-0003"},
+			expectedRelated: []string{},
+		},
+		{
+			name:            "Distinct invalid cveID rejected from aliases",
+			id:              "PYSEC-2025-1",
+			cveID:           "CVE-2025-0003,",
+			refs:            nil,
+			expectedAliases: []string{},
+			expectedRelated: []string{},
+		},
 	}
-	cveItem = loadTestData2("CVE-2022-36749")
-	aliases, related = ExtractReferencedVulns(cveItem.CVE.ID, cveItem.CVE.ID, cveItem.CVE.References)
-	if !utility.SliceEqual(aliases, []string{}) || !utility.SliceEqual(related, []string{}) {
-		t.Errorf("Aliases not extracted, got %v, but expected %v.", aliases, []string{"GHSA-3f89-869f-5w76"})
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			aliases, related := ExtractReferencedVulns(tc.id, tc.cveID, tc.refs)
+			if !utility.SliceEqualUnordered(aliases, tc.expectedAliases) {
+				t.Errorf("Aliases mismatch, got %v, want %v", aliases, tc.expectedAliases)
+			}
+			if !utility.SliceEqualUnordered(related, tc.expectedRelated) {
+				t.Errorf("Related mismatch, got %v, want %v", related, tc.expectedRelated)
+			}
+		})
 	}
-	cveItem = loadTestData2("CVE-2024-47177")
-	aliases, related = ExtractReferencedVulns(cveItem.CVE.ID, cveItem.CVE.ID, cveItem.CVE.References)
-	expectedRelated := []string{"GHSA-7xfx-47qg-grp6", "GHSA-p9rh-jxmq-gq47", "GHSA-rj88-6mr5-rcw8", "GHSA-w63j-6g73-wmg5"}
-	if !utility.SliceEqual(aliases, []string{}) || !utility.SliceEqualUnordered(related, expectedRelated) {
-		t.Errorf("Aliases not extracted, got %v, but expected %v.", aliases, []string{})
-		t.Errorf("Related not extracted, got %v, but expected %v.", related, expectedRelated)
+}
+
+func TestIsValidID(t *testing.T) {
+	tests := []struct {
+		id   string
+		want bool
+	}{
+		{"CVE-2020-7647", true},
+		{"GHSA-fr26-qjc8-mvjx", true},
+		{"SNYK-JAVA-io.jooby_1:2-568806", true},
+		{"azAZ09:_.-", true},
+		{"", false},
+		{".", false},
+		{"..", false},
+		{"SNYK-JAVA-IOJOOBY-568806,", false},
+		{"id/slash", false},
+		{"id;semi", false},
+		{"id@at", false},
+		{"id[bracket", false},
+		{"id`backtick", false},
+		{"id{brace", false},
+		{"id space", false},
+		{"id\nnewline", false},
+		{"idé", false},
+	}
+
+	for _, tc := range tests {
+		if got := isValidID(tc.id); got != tc.want {
+			t.Errorf("isValidID(%q) = %v, want %v", tc.id, got, tc.want)
+		}
 	}
 }
 

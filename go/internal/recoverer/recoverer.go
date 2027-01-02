@@ -18,7 +18,9 @@ package recoverer
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -26,7 +28,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -38,6 +39,7 @@ import (
 	"github.com/google/osv.dev/go/internal/metrics"
 	"github.com/google/osv.dev/go/internal/models"
 	"github.com/google/osv.dev/go/internal/osvutil/schema"
+	"github.com/google/osv.dev/go/internal/worker/taskmsg"
 	"github.com/google/osv.dev/go/logger"
 	"github.com/google/osv.dev/go/osv/clients"
 	"github.com/ossf/osv-schema/bindings/go/osvschema"
@@ -186,6 +188,9 @@ func (r *Recoverer) HandleGCSRetry(ctx context.Context, m *pubsub.Message) error
 	return nil
 }
 
+// errArchivedSource is returned when re-importing from an archived SourceRepository is refused.
+var errArchivedSource = errors.New("source repository is archived")
+
 // HandleGCSMissing handles a failed GCS read by triggering a reimport.
 func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) error {
 	vulnID := m.Attributes["id"]
@@ -218,28 +223,35 @@ func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) err
 
 	logger.InfoContext(ctx, "gcs_missing: triggering re-import", slog.String("id", vulnID), slog.String("source_id", vuln.SourceID))
 
-	data, err := r.DownloadVulnData(ctx, source, path)
+	downloaded, err := r.DownloadVulnData(ctx, source, path)
 	if err != nil {
+		if errors.Is(err, errArchivedSource) {
+			logger.WarnContext(ctx, "gcs_missing: skipping re-import for archived source", slog.String("id", vulnID), slog.String("source", source))
+
+			return nil
+		}
 		logger.ErrorContext(ctx, "gcs_missing: failed to download vuln data", slog.String("id", vulnID), slog.String("source_id", vuln.SourceID), slog.Any("error", err))
 
 		return err
 	}
+	if downloaded.ID != vulnID {
+		logger.ErrorContext(ctx, "gcs_missing: recovered vulnerability ID does not match requested ID",
+			slog.String("expected_id", vulnID),
+			slog.String("actual_id", downloaded.ID),
+			slog.String("source_id", vuln.SourceID))
 
-	msg := &pubsub.Message{
-		Data: data,
-		Attributes: map[string]string{
-			"type":             "update",
-			"source":           source,
-			"path":             path,
-			"original_sha256":  "",
-			"deleted":          "false",
-			"skip_hash_check":  "true",
-			"req_timestamp":    strconv.FormatInt(time.Now().Unix(), 10),
-			"content_encoding": "",
-			"work_pool":        r.reimportTaskPool,
-		},
+		return nil
 	}
-	otel.GetTextMapPropagator().Inject(ctx, propagation.MapCarrier(msg.Attributes))
+
+	msg := taskmsg.NewUpdateMessage(ctx, taskmsg.UpdateParams{
+		Source:         source,
+		Path:           path,
+		OriginalSHA256: downloaded.OriginalSHA256,
+		WorkPool:       r.reimportTaskPool,
+		GitCommit:      downloaded.GitCommit,
+		GCSGeneration:  downloaded.GCSGeneration,
+		RawJSON:        downloaded.JSON,
+	})
 
 	res := r.stores.Publisher.Publish(ctx, msg)
 	if _, err := res.Get(ctx); err != nil {
@@ -251,14 +263,28 @@ func (r *Recoverer) HandleGCSMissing(ctx context.Context, m *pubsub.Message) err
 	return nil
 }
 
+// DownloadedVulnData holds the parsed JSON and source provenance of a recovered vulnerability.
+type DownloadedVulnData struct {
+	ID             string
+	JSON           []byte
+	OriginalSHA256 string
+	GitCommit      string
+	GCSGeneration  *int64
+}
+
 // DownloadVulnData downloads and parses vulnerability data from the source repository.
-func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath string) ([]byte, error) {
+func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath string) (*DownloadedVulnData, error) {
 	sourceRepo, err := r.stores.SourceRepo.Get(ctx, source)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get source repository %s: %w", source, err)
 	}
+	if sourceRepo.Archived {
+		return nil, fmt.Errorf("%w: %s", errArchivedSource, source)
+	}
 
 	var rawData []byte
+	var gitCommit string
+	var gcsGeneration *int64
 	switch sourceRepo.Type {
 	case models.SourceRepositoryTypeREST:
 		if sourceRepo.Link == "" {
@@ -293,9 +319,17 @@ func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath strin
 			return nil, errors.New("GCSProvider is not configured")
 		}
 		bucketStorage := r.stores.GCSProvider.Bucket(sourceRepo.Bucket.Name)
-		rawData, err = bucketStorage.ReadObject(ctx, vulnPath)
+		attrs, err := bucketStorage.ReadObjectAttrs(ctx, vulnPath)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read object attrs %s from bucket %s: %w", vulnPath, sourceRepo.Bucket.Name, err)
+		}
+		rawData, err = bucketStorage.ReadObjectGeneration(ctx, vulnPath, attrs.Generation)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read object %s from bucket %s: %w", vulnPath, sourceRepo.Bucket.Name, err)
+		}
+		if attrs.Generation != 0 {
+			gen := attrs.Generation
+			gcsGeneration = &gen
 		}
 
 	case models.SourceRepositoryTypeGit:
@@ -306,7 +340,9 @@ func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath strin
 			return nil, errors.New("gitter client is not configured")
 		}
 		ref := sourceRepo.Git.LastSyncedCommit
-		if ref == "" {
+		if ref != "" {
+			gitCommit = ref
+		} else {
 			ref = sourceRepo.Git.Branch
 		}
 		if ref == "" {
@@ -327,15 +363,24 @@ func (r *Recoverer) DownloadVulnData(ctx context.Context, source, vulnPath strin
 		return nil, fmt.Errorf("unhandled source repository type: %v", sourceRepo.Type)
 	}
 
-	vulnProto, err := parseVulnerability(rawData, sourceRepo.Extension, vulnPath, sourceRepo.KeyPath)
+	sum := sha256.Sum256(rawData)
+	originalSHA256 := hex.EncodeToString(sum[:])
+
+	jsonData, parsedID, err := parseVulnerabilityJSON(rawData, sourceRepo.Extension, vulnPath, sourceRepo.KeyPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse vulnerability data for %s:%s: %w", source, vulnPath, err)
 	}
 
-	return proto.Marshal(vulnProto)
+	return &DownloadedVulnData{
+		ID:             parsedID,
+		JSON:           jsonData,
+		OriginalSHA256: originalSHA256,
+		GitCommit:      gitCommit,
+		GCSGeneration:  gcsGeneration,
+	}, nil
 }
 
-func parseVulnerability(raw []byte, extension, vulnPath, keyPath string) (*osvschema.Vulnerability, error) {
+func parseVulnerabilityJSON(raw []byte, extension, vulnPath, keyPath string) ([]byte, string, error) {
 	data := bytes.ToValidUTF8(raw, []byte("\uFFFD"))
 	if bytes.IndexByte(data, 0) >= 0 {
 		data = bytes.ReplaceAll(data, []byte{0}, []byte("\uFFFD"))
@@ -344,7 +389,7 @@ func parseVulnerability(raw []byte, extension, vulnPath, keyPath string) (*osvsc
 	if ext == ".yaml" || ext == ".yml" || strings.HasSuffix(strings.ToLower(vulnPath), ".yaml") || strings.HasSuffix(strings.ToLower(vulnPath), ".yml") {
 		jsonBytes, err := yaml.ToJSON(data)
 		if err != nil {
-			return nil, fmt.Errorf("failed to convert YAML to JSON: %w", err)
+			return nil, "", fmt.Errorf("failed to convert YAML to JSON: %w", err)
 		}
 		data = jsonBytes
 	}
@@ -352,7 +397,7 @@ func parseVulnerability(raw []byte, extension, vulnPath, keyPath string) (*osvsc
 	if keyPath != "" {
 		res := gjson.GetBytes(data, keyPath)
 		if !res.Exists() {
-			return nil, fmt.Errorf("key path %q not found in data", keyPath)
+			return nil, "", fmt.Errorf("key path %q not found in data", keyPath)
 		}
 		data = []byte(res.Raw)
 	}
@@ -361,10 +406,10 @@ func parseVulnerability(raw []byte, extension, vulnPath, keyPath string) (*osvsc
 	var vulnProto osvschema.Vulnerability
 	unmarshalOptions := protojson.UnmarshalOptions{DiscardUnknown: true}
 	if err := unmarshalOptions.Unmarshal(data, &vulnProto); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal OSV proto: %w", err)
+		return nil, "", fmt.Errorf("failed to unmarshal OSV proto: %w", err)
 	}
 
-	return &vulnProto, nil
+	return data, vulnProto.GetId(), nil
 }
 
 // HandleGCSGenMismatch handles a generation mismatch when attempting to update a part of a record.

@@ -5,10 +5,53 @@
 package postgres
 
 import (
+	"database/sql/driver"
+	"fmt"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type SourceRepoType string
+
+const (
+	SourceRepoTypeGit    SourceRepoType = "git"
+	SourceRepoTypeBucket SourceRepoType = "bucket"
+	SourceRepoTypeRest   SourceRepoType = "rest"
+)
+
+func (e *SourceRepoType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SourceRepoType(s)
+	case string:
+		*e = SourceRepoType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SourceRepoType: %T", src)
+	}
+	return nil
+}
+
+type NullSourceRepoType struct {
+	SourceRepoType SourceRepoType
+	Valid          bool // Valid is true if SourceRepoType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSourceRepoType) Scan(value interface{}) error {
+	if value == nil {
+		ns.SourceRepoType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SourceRepoType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSourceRepoType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SourceRepoType), nil
+}
 
 type AffectedCommit struct {
 	CommitSha []byte
@@ -30,21 +73,51 @@ type AffectedVersion struct {
 type HistoricVulnerability struct {
 	VulnID    string
 	Revision  int32
-	RawVulnID pgtype.Int8
+	RawVulnID *int64
 	CreatedAt time.Time
 	Data      []byte
 }
 
 type RawVulnerability struct {
 	ID            int64
-	VulnID        pgtype.Text
+	VulnID        *string
 	SourceID      string
 	SourcePath    string
 	ContentSha256 []byte
-	GitCommitHash pgtype.Text
-	GcsGeneration pgtype.Int8
+	GitCommitHash *string
+	GcsGeneration *int64
 	RawData       []byte
 	FetchedAt     time.Time
+}
+
+type SourceRepository struct {
+	Name                string
+	Type                SourceRepoType
+	IDPrefixes          []string
+	Strictness          bool
+	Archived            bool
+	IgnorePatterns      []string
+	Extension           string
+	KeyPath             string
+	AcceptedEcosystems  []string
+	Link                string
+	HumanLink           string
+	WorkPool            string
+	IgnoreGit           bool
+	DetectCherrypicks   bool
+	ConsiderAllBranches bool
+	VersionsFromRepo    bool
+	Config              sourceRepoConfig
+}
+
+type SourceSyncState struct {
+	SourceName              string
+	LastSyncedCommit        string
+	LastUpdated             *time.Time
+	RestHttpLastModified    *time.Time
+	IgnoreLastImportTime    bool
+	IgnoreDeletionThreshold bool
+	UpdatedAt               time.Time
 }
 
 type VulnCommit struct {
@@ -57,7 +130,7 @@ type Vulnerability struct {
 	Revision       int32
 	SourceID       string
 	SourcePath     string
-	RawVulnID      pgtype.Int8
+	RawVulnID      *int64
 	Modified       time.Time
 	SourceModified *time.Time
 	Withdrawn      *time.Time

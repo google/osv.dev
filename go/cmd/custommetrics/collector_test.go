@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/osv.dev/go/internal/metrics"
 	"github.com/google/osv.dev/go/internal/models"
 	"github.com/google/osv.dev/go/testutils"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -120,6 +121,12 @@ func TestCollectMetrics(t *testing.T) {
 				Type:       models.SourceRepositoryTypeBucket,
 				IDPrefixes: []string{"A-", "ASB-A", "PUB-A"},
 			},
+			{
+				Name:       "uvi",
+				Type:       models.SourceRepositoryTypeGit,
+				Archived:   true,
+				IDPrefixes: []string{"GSD-"},
+			},
 		},
 	}
 
@@ -152,16 +159,31 @@ func TestCollectMetrics(t *testing.T) {
 	}
 
 	_ = gcsMock.WriteObject(ctx, "all.zip", []byte("zip-bytes-12345"), nil)
-	_ = gcsMock.WriteObject(ctx, "modified_id.csv", []byte("2026-10-15T06:00:00Z,PyPI/PYSEC-2026-1\n2026-10-15T00:00:00Z,PyPI/GHSA-1111\n2026-10-15T00:00:00Z,npm/GHSA-1111\n2026-10-14T12:00:00Z,PyPI/GHSA-2222\n"), nil)
+	_ = gcsMock.WriteObject(ctx, "modified_id.csv", []byte("2026-10-15T06:00:00Z,PyPI/PYSEC-2026-1\n2026-10-15T00:00:00Z,PyPI/GHSA-1111\n2026-10-15T00:00:00Z,npm/GHSA-1111\n2026-10-14T12:00:00Z,PyPI/GHSA-2222\n2022-01-01T00:00:00Z,Linux/GSD-2022-1\n"), nil)
 	_ = gcsMock.WriteObject(ctx, "ecosystems.txt", []byte("PyPI\n"), nil)
 	_ = gcsMock.WriteObject(ctx, "PyPI/all.zip", []byte("pypi-zip"), nil)
 	_ = gcsMock.WriteObject(ctx, "PyPI/modified_id.csv", []byte("2026-10-15T00:00:00Z,GHSA-1111\n2026-10-15T00:00:00Z,GHSA-2222\n"), nil)
 
+	cveConversionMock := testutils.NewMockStorage()
+	_ = cveConversionMock.WriteObject(ctx, "metadata/cve5/outcomes/conversion-summary.json", []byte(`{
+		"converter": "cve5",
+		"outcome_counts": {"Successful": 120, "NoRepos": 30},
+		"version_sources": {"AFFECTED_FIELD": 95, "REFERENCES": 25},
+		"reference_types": {"FIX": 110, "ADVISORY": 80},
+		"resolved_ranges": 140,
+		"unresolved_ranges": 35,
+		"cna_scorecards": [
+			{"cna": "github_m", "total_cves": 100, "outcomes": {"Successful": 90, "NoRepos": 10}}
+		]
+	}`), nil)
+	_ = cveConversionMock.WriteObject(ctx, "metadata/nvd/outcomes/nvd-conversion-outcomes-all-2026-10-15T12:00.csv", []byte("CVEID,Outcome\nCVE-2026-0001,Successful\nCVE-2026-0002,NoCommitRanges\nCVE-2026-0003,Successful\n"), nil)
+
 	collector := NewCollector(Stores{
-		SourceRepo:     sourceRepoStore,
-		JobData:        jobDataStore,
-		ImportFindings: importFindingsStore,
-		GCS:            gcsMock,
+		SourceRepo:          sourceRepoStore,
+		JobData:             jobDataStore,
+		ImportFindings:      importFindingsStore,
+		VulnBucket:          gcsMock,
+		CVEConversionBucket: cveConversionMock,
 	})
 
 	collector.CollectMetrics(ctx)
@@ -186,13 +208,63 @@ func TestCollectMetrics(t *testing.T) {
 		`osv_deleter_refused_deletions{source="ghsa"} 42`,
 		`osv_data_quality_findings{rule_code="RNG:001",severity="error",source="ghsa"} 1`,
 		`osv_data_quality_findings{rule_code="PKG:001",severity="error",source="android"} 1`,
-		`osv_dataset_total_vulnerabilities{ecosystem="all"} 3`,
+		`osv_dataset_total_vulnerabilities{ecosystem="all"} 4`,
 		`osv_dataset_total_vulnerabilities{ecosystem="PyPI"} 2`,
 		`osv_export_zip_size_bytes{ecosystem="all"} 15`,
+		`osv_cve_conversion_outcomes{converter="cve5",outcome="Successful"} 120`,
+		`osv_cve_conversion_outcomes{converter="nvd",outcome="Successful"} 2`,
+		`osv_cve_conversion_outcomes{converter="nvd",outcome="NoCommitRanges"} 1`,
+		`osv_cve_range_sources{converter="cve5",source="AFFECTED_FIELD"} 95`,
+		`osv_cve_reference_types{converter="cve5",ref_type="FIX"} 110`,
+		`osv_cve_resolved_ranges{converter="cve5",status="resolved"} 140`,
+		`osv_cve_cna_outcomes{cna="github_m",outcome="Successful"} 90`,
 	}
 	for _, want := range wantMetrics {
 		if !strings.Contains(metricsText, want) {
 			t.Errorf("Expected /metrics output to contain %q, got:\n%s", want, metricsText)
 		}
+	}
+	if strings.Contains(metricsText, `osv_importer_last_new_record_timestamp_seconds{source="uvi"}`) {
+		t.Errorf("Expected archived source uvi to be excluded from importer staleness metric, got:\n%s", metricsText)
+	}
+
+	// Verify stale outcome series are cleared when a subsequent run omits a previous outcome.
+	_ = cveConversionMock.WriteObject(ctx, "metadata/cve5/outcomes/conversion-summary.json", []byte(`{
+		"converter": "cve5",
+		"outcome_counts": {"Successful": 150},
+		"version_sources": {"AFFECTED_FIELD": 150},
+		"reference_types": {"FIX": 150},
+		"resolved_ranges": 160,
+		"unresolved_ranges": 0
+	}`), nil)
+	collector.CollectMetrics(ctx)
+
+	w2 := httptest.NewRecorder()
+	promhttp.Handler().ServeHTTP(w2, req)
+	updatedBody, err := io.ReadAll(w2.Result().Body)
+	if err != nil {
+		t.Fatalf("Failed to read updated /metrics body: %v", err)
+	}
+	updatedText := string(updatedBody)
+	if strings.Contains(updatedText, `osv_cve_conversion_outcomes{converter="cve5",outcome="NoRepos"}`) {
+		t.Errorf("Expected stale cve5 NoRepos outcome series to be cleared, got:\n%s", updatedText)
+	}
+}
+
+func TestCollectCVEConversionMetrics_SkipsWhenUnconfigured(t *testing.T) {
+	// Ensure environments without OSV_CVE_CONVERSION_BUCKET (e.g. private) safely skip collection.
+	metrics.CVEConversionOutcomesTotal.Reset()
+	collector := NewCollector(Stores{})
+	collector.collectCVEConversionMetrics(t.Context())
+
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	w := httptest.NewRecorder()
+	promhttp.Handler().ServeHTTP(w, req)
+	body, err := io.ReadAll(w.Result().Body)
+	if err != nil {
+		t.Fatalf("Failed to read /metrics body: %v", err)
+	}
+	if strings.Contains(string(body), "osv_cve_conversion_outcomes{") {
+		t.Errorf("Expected no osv_cve_conversion_outcomes metrics when CVEConversionBucket is nil, got:\n%s", string(body))
 	}
 }

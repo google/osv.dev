@@ -1,13 +1,17 @@
 package conversion
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -901,6 +905,87 @@ func TestExtractVersionInfo(t *testing.T) {
 	}
 }
 
+func TestExtractVersionInfoRangeOrder(t *testing.T) {
+	cveWith := func(match models.CPEMatch) models.NVDCVE {
+		match.Vulnerable = true
+		match.Criteria = "cpe:2.3:a:example:example:*:*:*:*:*:*:*:*"
+
+		return models.NVDCVE{Configurations: []models.Config{{Nodes: []models.Node{{Operator: "OR", CPEMatch: []models.CPEMatch{match}}}}}}
+	}
+	validVersions := []string{"0.9", "1.0a1", "1.0b4", "1.0", "1.0.1", "1.1"}
+	tests := []struct {
+		description string
+		match       models.CPEMatch
+		wantNote    string
+	}{
+		{
+			description: "introduced before fixed",
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0"), VersionEndExcluding: new("1.1")},
+		},
+		{
+			description: "fixed is a pre-release of introduced",
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0"), VersionEndExcluding: new("1.0b4")},
+			wantNote:    "Warning: introduced version 1.0 does not come before fixed version 1.0b4",
+		},
+		{
+			description: "introduced equals fixed",
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0.1"), VersionEndExcluding: new("1.0.1")},
+			wantNote:    "Warning: introduced version 1.0.1 does not come before fixed version 1.0.1",
+		},
+		{
+			description: "fixed inferred from an included end before introduced",
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0.1"), VersionEndIncluding: new("1.0a1")},
+			wantNote:    "Warning: introduced version 1.0.1 does not come before fixed version 1.0b4",
+		},
+		{
+			description: "included end just before introduced",
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0.1"), VersionEndIncluding: new("1.0")},
+			wantNote:    "Warning: introduced version 1.0.1 does not come before fixed version 1.0.1",
+		},
+		{
+			description: "last_affected equals introduced",
+			match:       models.CPEMatch{VersionStartIncluding: new("1.1"), VersionEndIncluding: new("1.1")},
+		},
+		{
+			description: "last_affected after introduced, no later version to infer fixed from",
+			match:       models.CPEMatch{VersionStartIncluding: new("1.0.1"), VersionEndIncluding: new("1.1")},
+		},
+		{
+			description: "unknown version is not compared",
+			match:       models.CPEMatch{VersionStartIncluding: new("2.0"), VersionEndExcluding: new("1.0")},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.description, func(t *testing.T) {
+			metrics := &models.ConversionMetrics{}
+			ExtractVersionInfo(cveWith(tc.match), validVersions, metrics)
+			var got []string
+			for _, note := range metrics.Notes {
+				if strings.Contains(note, "does not come before") || strings.Contains(note, "comes after last_affected") {
+					got = append(got, note)
+				}
+			}
+			var want []string
+			if tc.wantNote != "" {
+				want = []string{tc.wantNote}
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("range order notes (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestCheckRangeOrderLastAffected(t *testing.T) {
+	validVersions := []string{"1.0", "1.1", "1.2"}
+	metrics := &models.ConversionMetrics{}
+	checkRangeOrder(validVersions, "1.2", "", "1.0", metrics)
+	want := []string{"Warning: introduced version 1.2 comes after last_affected version 1.0"}
+	if diff := cmp.Diff(want, metrics.Notes); diff != "" {
+		t.Errorf("notes (-want +got):\n%s", diff)
+	}
+}
+
 func TestCPEs(t *testing.T) {
 	tests := []struct {
 		description  string
@@ -1197,7 +1282,7 @@ func TestCommit(t *testing.T) {
 			if time.Now().Before(tt.disableExpiryDate) {
 				t.Skipf("test %q has been skipped due to known outage and will be reenabled on %s.", tt.name, tt.disableExpiryDate)
 			}
-			got, gotTag, gotSource, err := Commit(tt.args.u, r.GetDefaultClient())
+			got, gotTag, gotSource, err := Commit(tt.args.u, r.GetDefaultClient(), nil)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Commit() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -2011,6 +2096,146 @@ func TestExtractVersionRangeFromCompareURL(t *testing.T) {
 			wantVersions := []string{tc.wantIntro, tc.wantFixed}
 			if !slices.Equal(got.Metadata.Versions, wantVersions) {
 				t.Errorf("Metadata.Versions = %v, want %v", got.Metadata.Versions, wantVersions)
+			}
+		})
+	}
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestExtractCommitsFromRefs_TagCacheRedirectAndRateLimit(t *testing.T) {
+	const commitSHA = "abcdef1234567890abcdef1234567890abcdef12"
+	hashBytes, err := hex.DecodeString(commitSHA)
+	if err != nil {
+		t.Fatalf("failed to decode hex: %v", err)
+	}
+
+	var queriedRepos []string
+	var gitterStatus int
+	gitterServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/tags" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		queriedRepos = append(queriedRepos, r.URL.Query().Get("url"))
+		if gitterStatus != 0 {
+			w.WriteHeader(gitterStatus)
+			return
+		}
+		resp := git.GitterTagsResponse{
+			Tags: []git.GitterRef{{
+				Label: "v1.0.0",
+				Hash:  base64.StdEncoding.EncodeToString(hashBytes),
+			}},
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	defer gitterServer.Close()
+	t.Setenv("GITTER_HOST", gitterServer.URL)
+
+	mockClient := &http.Client{
+		Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host == "github.com" {
+				if req.URL.String() == "https://github.com/org/old-repo/releases/tag/v1.0.0" {
+					return &http.Response{
+						StatusCode: http.StatusMovedPermanently,
+						Header:     http.Header{"Location": []string{"https://github.com/org/new-repo/releases/tag/v1.0.0"}},
+						Body:       http.NoBody,
+						Request:    req,
+					}, nil
+				}
+
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       http.NoBody,
+					Request:    req,
+				}, nil
+			}
+
+			return http.DefaultTransport.RoundTrip(req)
+		}),
+	}
+
+	tests := []struct {
+		name             string
+		url              string
+		setupCache       func() git.RepoTagsCache
+		gitterStatus     int
+		wantCommit       string
+		wantRepo         string
+		wantTag          string
+		wantQueriedRepos []string
+		wantRateLimit    bool
+	}{
+		{
+			name: "uses RepoTagsCache without calling gitter",
+			url:  "https://github.com/org/old-repo/releases/tag/v1.2.3",
+			setupCache: func() git.RepoTagsCache {
+				cache := git.NewRepoTagsCache()
+				cache.SetCanonicalLink("https://github.com/org/old-repo", "https://github.com/org/new-repo")
+				cache.Set("https://github.com/org/new-repo", git.RepoTagsMap{
+					NormalizedTag: map[string]git.NormalizedTag{
+						"1-2-3": {OriginalTag: "v1.2.3", Commit: commitSHA, MatchesVersionText: true},
+					},
+				})
+
+				return cache
+			},
+			gitterStatus: http.StatusInternalServerError,
+			wantCommit:   commitSHA,
+			wantRepo:     "https://github.com/org/old-repo",
+			wantTag:      "v1.2.3",
+		},
+		{
+			name:             "canonicalizes redirecting tag URL before querying tags",
+			url:              "https://github.com/org/old-repo/releases/tag/v1.0.0",
+			setupCache:       func() git.RepoTagsCache { return &git.InMemoryRepoTagsCache{} },
+			wantCommit:       commitSHA,
+			wantRepo:         "https://github.com/org/new-repo",
+			wantTag:          "v1.0.0",
+			wantQueriedRepos: []string{"https://github.com/org/new-repo"},
+		},
+		{
+			name:             "propagates gitter 429 rate limit",
+			url:              "https://github.com/org/repo/releases/tag/v2.5.4",
+			setupCache:       func() git.RepoTagsCache { return &git.InMemoryRepoTagsCache{} },
+			gitterStatus:     http.StatusTooManyRequests,
+			wantQueriedRepos: []string{"https://github.com/org/repo"},
+			wantRateLimit:    true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			queriedRepos = nil
+			gitterStatus = tc.gitterStatus
+
+			commits, err := ExtractCommitsFromRefs([]models.Reference{{URL: tc.url}}, mockClient, tc.setupCache())
+			if tc.wantRateLimit {
+				if err == nil || !git.IsRateLimit(err) {
+					t.Fatalf("ExtractCommitsFromRefs() err = %v, want IsRateLimit == true", err)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("ExtractCommitsFromRefs() unexpected error: %v", err)
+				}
+				want := []models.AffectedCommit{{
+					Repo:        tc.wantRepo,
+					Fixed:       tc.wantCommit,
+					Source:      models.VersionSourceRefsTag,
+					OriginalTag: tc.wantTag,
+				}}
+				if diff := cmp.Diff(want, commits); diff != "" {
+					t.Errorf("commits mismatch (-want +got):\n%s", diff)
+				}
+			}
+			if diff := cmp.Diff(tc.wantQueriedRepos, queriedRepos); diff != "" {
+				t.Errorf("queriedRepos mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

@@ -59,6 +59,25 @@ func TestParse(t *testing.T) {
 		{"pkg:deb/debian/curl@7.74.0-1.3+deb11u1?arch=source&distro=bullseye", "Debian:11", "curl", "7.74.0-1.3+deb11u1", false},
 		{"pkg:deb/debian/curl@7.74.0-1.3+deb11u1?arch=source&distro=11", "Debian:11", "curl", "7.74.0-1.3+deb11u1", false},       // lenient
 		{"pkg:deb/debian/curl@7.74.0-1.3+deb11u1?arch=source&distro=Bullseye", "Debian:11", "curl", "7.74.0-1.3+deb11u1", false}, // case-insensitive
+		// distro=debian-<version> as emitted by Syft/Trivy, with optional point release.
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=debian-11", "Debian:11", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=debian-11.6", "Debian:11", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=Debian-12", "Debian:12", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=debian-bookworm", "Debian:12", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=12.4", "Debian:12", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=debian-3.1", "Debian:3.1", "libc6", "2.31-13", false},
+		// Pre-7 releases written as X.0 (as in distro-info and the OSV Debian converters) are unchanged.
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=2.0", "Debian:2.0", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=3.0", "Debian:3.0", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=4.0", "Debian:4.0", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=5.0", "Debian:5.0", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=6.0", "Debian:6.0", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=debian-6.0", "Debian:6.0", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=3.1", "Debian:3.1", "libc6", "2.31-13", false},
+		// Old-style point releases (3.1rN, 2.2rN) are not cut to a different release.
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=3.1r8", "Debian:3.1r8", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=2.2r7", "Debian:2.2r7", "libc6", "2.31-13", false},
+		{"pkg:deb/debian/libc6@2.31-13?arch=amd64&distro=7.11", "Debian:7", "libc6", "2.31-13", false},
 		{"pkg:golang/github.com/gorilla/mux@v1.8.0", "Go", "github.com/gorilla/mux", "v1.8.0", false},
 		{"pkg:golang/stdlib@1.18", "Go", "stdlib", "1.18", false},
 		{"pkg:maven/org.apache.commons/commons-lang3@3.12.0", "Maven", "org.apache.commons:commons-lang3", "3.12.0", false},

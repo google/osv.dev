@@ -31,3 +31,21 @@ func TestConversionMetrics_SetError(t *testing.T) {
 		t.Errorf("expected error note in metrics.Notes, got notes: %v", metrics.Notes)
 	}
 }
+
+func TestConversionMetrics_ErrorOutcome(t *testing.T) {
+	metrics := &ConversionMetrics{
+		CVEID:               "CVE-2026-5125",
+		Repos:               []string{"https://github.com/org/repo"},
+		ResolvedRangesCount: 2,
+	}
+	metrics.SetError(errors.New("429 Too Many Requests"))
+
+	metrics.SetOutcome(Successful)
+	DetermineOutcome(metrics)
+	if metrics.Outcome != Error {
+		t.Errorf("Outcome = %v, want Error", metrics.Outcome)
+	}
+	if metrics.Outcome.ShouldEmit(false) || metrics.Outcome.ShouldEmit(true) {
+		t.Errorf("Error.ShouldEmit should always return false")
+	}
+}

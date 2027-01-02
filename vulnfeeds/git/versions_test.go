@@ -1,9 +1,11 @@
 package git
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -141,6 +143,24 @@ func TestNormalizeVersion(t *testing.T) {
 			expectedOk:                false,
 		},
 		{
+			description:               "Only a pre-release label",
+			inputVersion:              "rc1",
+			expectedNormalizedVersion: "",
+			expectedOk:                false,
+		},
+		{
+			description:               "Only pre-release labels",
+			inputVersion:              "alpha-beta",
+			expectedNormalizedVersion: "",
+			expectedOk:                false,
+		},
+		{
+			description:               "Several leading words that match a label",
+			inputVersion:              "source-archive-1.0",
+			expectedNormalizedVersion: "1-0",
+			expectedOk:                true,
+		},
+		{
 			description:               "Valid supported version #1",
 			inputVersion:              "1.0",
 			expectedNormalizedVersion: "1-0",
@@ -226,8 +246,72 @@ func TestNormalizeVersion(t *testing.T) {
 			if err != nil && tc.expectedOk {
 				t.Errorf("test %q: Normalize(%q) unexpectedly errored: %#v", tc.description, tc.inputVersion, err)
 			}
+			if err == nil && !tc.expectedOk {
+				t.Errorf("test %q: Normalize(%q) unexpectedly succeeded with %q", tc.description, tc.inputVersion, got)
+			}
 			if !reflect.DeepEqual(got, tc.expectedNormalizedVersion) {
 				t.Errorf("test %q: normalized version for %q was incorrect, got: %q, expected %q", tc.description, tc.inputVersion, got, tc.expectedNormalizedVersion)
+			}
+		})
+	}
+}
+
+func TestVersionToCommit(t *testing.T) {
+	tests := []struct {
+		description    string
+		inputVersion   string
+		normalizedTags map[string]NormalizedTag
+		expectedCommit string
+		expectedOk     bool
+	}{
+		{
+			description:    "Exact match",
+			inputVersion:   "1.2.0",
+			normalizedTags: map[string]NormalizedTag{"1-2-0": {OriginalTag: "v1.2.0", Commit: "c120"}},
+			expectedCommit: "c120",
+			expectedOk:     true,
+		},
+		{
+			description:    "Fuzzy match adds a trailing component",
+			inputVersion:   "2.1",
+			normalizedTags: map[string]NormalizedTag{"2-1-0": {OriginalTag: "v2.1.0", Commit: "c210"}},
+			expectedCommit: "c210",
+			expectedOk:     true,
+		},
+		{
+			description:    "Fuzzy match does not cross a component boundary",
+			inputVersion:   "1.2",
+			normalizedTags: map[string]NormalizedTag{"1-20-0": {OriginalTag: "v1.20.0", Commit: "c1200"}},
+			expectedCommit: "",
+			expectedOk:     false,
+		},
+		{
+			description:    "Fuzzy match does not extend a pre-release label",
+			inputVersion:   "1.8.0-rc",
+			normalizedTags: map[string]NormalizedTag{"1-8-0-rc1": {OriginalTag: "v1.8.0-rc1", Commit: "c180rc1", MatchesVersionText: true}},
+			expectedCommit: "",
+			expectedOk:     false,
+		},
+		{
+			description:    "Pre-release label alone does not match a lone release tag",
+			inputVersion:   "rc1",
+			normalizedTags: map[string]NormalizedTag{"3-4-5": {OriginalTag: "v3.4.5", Commit: "c345"}},
+			expectedCommit: "",
+			expectedOk:     false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.description, func(t *testing.T) {
+			t.Parallel()
+			got, err := VersionToCommit(tc.inputVersion, tc.normalizedTags)
+			if err != nil && tc.expectedOk {
+				t.Errorf("VersionToCommit(%q) unexpectedly errored: %v", tc.inputVersion, err)
+			}
+			if err == nil && !tc.expectedOk {
+				t.Errorf("VersionToCommit(%q) = %q, want an error", tc.inputVersion, got)
+			}
+			if got != tc.expectedCommit {
+				t.Errorf("VersionToCommit(%q) = %q, want %q", tc.inputVersion, got, tc.expectedCommit)
 			}
 		})
 	}
@@ -419,3 +503,164 @@ func TestValidateAndCanonicalizeLink_Retries(t *testing.T) {
 		t.Errorf("ValidateAndCanonicalizeLink() expected 4 requests (1 initial + 3 retries), got %d", requests)
 	}
 }
+
+func TestFindCanonicalLink_CachesErrors(t *testing.T) {
+	oldDelay := BackoffBaseDelay
+	oldTTL := canonicalLinkTransientErrorTTL
+	BackoffBaseDelay = 1 * time.Millisecond
+	canonicalLinkTransientErrorTTL = 50 * time.Millisecond
+	t.Cleanup(func() {
+		BackoffBaseDelay = oldDelay
+		canonicalLinkTransientErrorTTL = oldTTL
+	})
+
+	caches := []struct {
+		name     string
+		newCache func() RepoTagsCache
+	}{
+		{name: "InMemoryRepoTagsCache", newCache: func() RepoTagsCache { return &InMemoryRepoTagsCache{} }},
+		{name: "LayeredRepoTagsCache", newCache: func() RepoTagsCache { return NewLayeredRepoTagsCache(&InMemoryRepoTagsCache{}, 8) }},
+	}
+
+	tests := []struct {
+		name               string
+		status             int
+		transportErr       error
+		wantRateLimit      bool
+		wantFirstCalls     int32
+		testTTLExpiry      bool
+		afterTTLStatus     int
+		wantCallsAfterTTL  int32
+		wantRecovered      bool
+		verifyCanonicalSet bool
+	}{
+		{
+			name:               "404 cached permanently and cleared by SetCanonicalLink",
+			status:             http.StatusNotFound,
+			wantFirstCalls:     1,
+			testTTLExpiry:      true,
+			afterTTLStatus:     http.StatusOK,
+			wantCallsAfterTTL:  1,
+			verifyCanonicalSet: true,
+		},
+		{
+			name:           "429 cached preserving IsRateLimit",
+			status:         http.StatusTooManyRequests,
+			wantRateLimit:  true,
+			wantFirstCalls: 1,
+		},
+		{
+			name:              "503 cached preserving IsRateLimit and expires after TTL",
+			status:            http.StatusServiceUnavailable,
+			wantRateLimit:     true,
+			wantFirstCalls:    4, // ValidateAndCanonicalizeLink retries 5xx 3 times on the initial call.
+			testTTLExpiry:     true,
+			afterTTLStatus:    http.StatusOK,
+			wantCallsAfterTTL: 5,
+			wantRecovered:     true,
+		},
+		{
+			name:              "timeout cached with transient TTL and retries after expiry",
+			transportErr:      &timeoutNetError{},
+			wantFirstCalls:    1,
+			testTTLExpiry:     true,
+			wantCallsAfterTTL: 2,
+		},
+	}
+
+	for _, tc := range tests {
+		for _, c := range caches {
+			t.Run(tc.name+"/"+c.name, func(t *testing.T) {
+				var calls atomic.Int32
+				var status atomic.Int32
+				status.Store(int32(tc.status))
+
+				var targetURL string
+				var client *http.Client
+				if tc.transportErr != nil {
+					targetURL = "https://example.com/slow"
+					client = &http.Client{
+						Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+							calls.Add(1)
+							return nil, tc.transportErr
+						}),
+					}
+				} else {
+					ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+						calls.Add(1)
+						w.WriteHeader(int(status.Load()))
+					}))
+					defer ts.Close()
+					targetURL = ts.URL
+					client = ts.Client()
+				}
+
+				cache := c.newCache()
+				for range 3 {
+					_, err := FindCanonicalLink(targetURL, client, cache)
+					if err == nil {
+						t.Fatalf("expected error, got nil")
+					}
+					if IsRateLimit(err) != tc.wantRateLimit {
+						t.Fatalf("IsRateLimit(%v) = %v, want %v", err, IsRateLimit(err), tc.wantRateLimit)
+					}
+				}
+				if got := calls.Load(); got != tc.wantFirstCalls {
+					t.Fatalf("initial HTTP calls = %d, want %d", got, tc.wantFirstCalls)
+				}
+
+				if tc.testTTLExpiry {
+					status.Store(int32(tc.afterTTLStatus))
+					time.Sleep(75 * time.Millisecond)
+					got, err := FindCanonicalLink(targetURL, client, cache)
+					if tc.wantRecovered && (err != nil || got != targetURL) {
+						t.Fatalf("after TTL FindCanonicalLink() = (%q, %v), want (%q, nil)", got, err, targetURL)
+					}
+					if !tc.wantRecovered && err == nil {
+						t.Fatalf("after TTL expected error, got nil")
+					}
+					if got := calls.Load(); got != tc.wantCallsAfterTTL {
+						t.Fatalf("calls after TTL = %d, want %d", got, tc.wantCallsAfterTTL)
+					}
+				}
+
+				if tc.verifyCanonicalSet {
+					errCache := cache.(canonicalLinkErrorCache)
+					if errCache.GetCanonicalLinkError(targetURL) == nil {
+						t.Fatalf("expected cached error before SetCanonicalLink")
+					}
+					cache.SetCanonicalLink(targetURL, targetURL+"/canonical")
+					if err := errCache.GetCanonicalLinkError(targetURL); err != nil {
+						t.Fatalf("expected SetCanonicalLink to clear cached error, got %v", err)
+					}
+					got, err := FindCanonicalLink(targetURL, client, cache)
+					if err != nil || got != targetURL+"/canonical" {
+						t.Errorf("FindCanonicalLink() = (%q, %v), want (%q, nil)", got, err, targetURL+"/canonical")
+					}
+				}
+			})
+		}
+	}
+
+	t.Run("RedisRepoTagsCache satisfies canonicalLinkErrorCache", func(t *testing.T) {
+		var redisCache canonicalLinkErrorCache = &RedisRepoTagsCache{}
+		sentinel := errors.New("status code 404")
+		redisCache.SetCanonicalLinkError("https://example.com/missing", sentinel, 0)
+		if got := redisCache.GetCanonicalLinkError("https://example.com/missing"); !errors.Is(got, sentinel) {
+			t.Errorf("GetCanonicalLinkError() = %v, want %v", got, sentinel)
+		}
+	})
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+type timeoutNetError struct{}
+
+func (timeoutNetError) Error() string   { return "i/o timeout" }
+func (timeoutNetError) Timeout() bool   { return true }
+func (timeoutNetError) Temporary() bool { return true }
+func (timeoutNetError) Unwrap() error   { return errors.New("timeout") }

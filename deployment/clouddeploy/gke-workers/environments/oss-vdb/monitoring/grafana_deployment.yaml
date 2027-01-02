@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+spec:
+  template:
+    spec:
+      serviceAccountName: osv-monitoring
+      containers:
+      - name: grafana
+        env:
+        - name: GF_SERVER_ROOT_URL
+          value: "https://monitoring.osv.dev"
+      - name: gmp-frontend
+        env:
+        - name: GOOGLE_CLOUD_PROJECT
+          value: oss-vdb

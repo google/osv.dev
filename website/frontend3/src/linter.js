@@ -63,6 +63,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
   const activeChipsEl = document.getElementById("active-filter-chips");
   const syncStatusEl = document.getElementById("timestamps-sync-status");
+  const includeSuppressedCheckbox = document.getElementById("include-suppressed-checkbox");
+  const suppressedToggleText = document.getElementById("suppressed-toggle-text");
   const resultsSummaryEl = document.getElementById("results-summary");
   const pageSizeSelect = document.getElementById("page-size-select");
 
@@ -72,7 +74,10 @@ document.addEventListener("DOMContentLoaded", function () {
   let selectedCategories = new Set();
   let ruleMode = "include";
   let selectedSince = "";
+  let includeSuppressed = false;
   let latestFacets = {};
+  let ruleLabelsByCode = Object.create(null);
+  let categoryLabelsByCode = Object.create(null);
 
   function splitCSV(val) {
     return val ? val.split(",").map((s) => s.trim()).filter(Boolean) : [];
@@ -92,6 +97,9 @@ document.addEventListener("DOMContentLoaded", function () {
     selectedCategories = new Set(splitCSV(params.get("cat") || params.get("category")).map((c) => c.toUpperCase()));
     ruleMode = params.get("rule_mode") === "exclude" ? "exclude" : "include";
     selectedSince = params.get("since") || "";
+    const incSupp = (params.get("include_suppressed") || "").toLowerCase();
+    includeSuppressed = incSupp === "1" || incSupp === "true" || incSupp === "yes";
+    if (includeSuppressedCheckbox) includeSuppressedCheckbox.checked = includeSuppressed;
     searchInput.value = params.get("q") || "";
 
     const sort = params.get("sort");
@@ -116,6 +124,7 @@ document.addEventListener("DOMContentLoaded", function () {
       params.set("rule_mode", "exclude");
     }
     if (selectedSince) params.set("since", selectedSince);
+    if (includeSuppressed) params.set("include_suppressed", "true");
     if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
     if (sortField !== "last_attempt") params.set("sort", sortField);
     if (sortDirection !== "desc") params.set("order", sortDirection);
@@ -177,6 +186,20 @@ document.addEventListener("DOMContentLoaded", function () {
         updateURL();
       }
       latestFacets = data.facets || {};
+      ruleLabelsByCode = Object.create(null);
+      (latestFacets.rules || []).forEach((r) => {
+        if (r.code && r.label && r.label !== r.code) ruleLabelsByCode[r.code] = r.label;
+      });
+      categoryLabelsByCode = Object.create(null);
+      (latestFacets.categories || []).forEach((c) => {
+        if (c.code && c.label && c.label !== c.code) categoryLabelsByCode[c.code] = c.label;
+      });
+      if (suppressedToggleText) {
+        const suppIssues = data.suppressed_issues || 0;
+        suppressedToggleText.textContent = suppIssues > 0
+          ? `Show suppressed (${suppIssues.toLocaleString()})`
+          : "Show suppressed";
+      }
 
       if (data.timestamps_ready) {
         syncStatusEl.hidden = true;
@@ -262,6 +285,13 @@ document.addEventListener("DOMContentLoaded", function () {
       resetAndFetch();
     });
 
+    if (includeSuppressedCheckbox) {
+      includeSuppressedCheckbox.addEventListener("change", () => {
+        includeSuppressed = includeSuppressedCheckbox.checked;
+        resetAndFetch();
+      });
+    }
+
     tabBarContainer.addEventListener("click", handleTabClick);
 
     tabSwitch.addEventListener("wheel", (e) => {
@@ -332,6 +362,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function appendCheckboxRow(container, labelText, count, checked, className, onChange) {
     const row = document.createElement("label");
     row.className = `check-option ${className}${count === 0 ? " zero-count" : ""}`;
+    row.title = labelText;
     const left = document.createElement("span");
     left.className = "check-option-left";
     const cb = document.createElement("input");
@@ -365,7 +396,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       appendCheckboxRow(
         findingsFilterOptions,
-        `${cat.code} — ${cat.label}`,
+        cat.label && cat.label !== cat.code ? `${cat.code} — ${cat.label}` : cat.code,
         cat.count,
         selectedCategories.has(cat.code),
         "is-category",
@@ -374,7 +405,7 @@ document.addEventListener("DOMContentLoaded", function () {
       visibleRules.forEach((r) => {
         appendCheckboxRow(
           findingsFilterOptions,
-          `${r.code} (${r.label})`,
+          r.label && r.label !== r.code ? `${r.code} (${r.label})` : r.code,
           r.count,
           selectedCodes.has(r.code),
           "is-child",
@@ -423,11 +454,13 @@ document.addEventListener("DOMContentLoaded", function () {
     }));
     selectedCategories.forEach((c) => chips.push({
       label: `${ruleMode === "exclude" ? "Cat ≠ " : "Cat: "}${c}`,
+      title: categoryLabelsByCode[c] ? `${c} — ${categoryLabelsByCode[c]}` : c,
       exclude: ruleMode === "exclude",
       remove: () => toggleSetFilter(selectedCategories, c, false),
     }));
     selectedCodes.forEach((c) => chips.push({
       label: `${ruleMode === "exclude" ? "Rule ≠ " : "Rule: "}${c}`,
+      title: ruleLabelsByCode[c] ? `${c} (${ruleLabelsByCode[c]})` : c,
       exclude: ruleMode === "exclude",
       remove: () => toggleSetFilter(selectedCodes, c, false),
     }));
@@ -437,6 +470,16 @@ document.addEventListener("DOMContentLoaded", function () {
         remove: () => {
           selectedSince = "";
           sinceFilterSelected.textContent = SINCE_LABELS[""];
+          resetAndFetch();
+        },
+      });
+    }
+    if (includeSuppressed) {
+      chips.push({
+        label: "Showing suppressed",
+        remove: () => {
+          includeSuppressed = false;
+          if (includeSuppressedCheckbox) includeSuppressedCheckbox.checked = false;
           resetAndFetch();
         },
       });
@@ -455,6 +498,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const chip = document.createElement("span");
       chip.className = `filter-chip${c.exclude ? " exclude-chip" : ""}`;
       chip.textContent = c.label;
+      if (c.title) chip.title = c.title;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.innerHTML = '<i class="material-icons">close</i>';
@@ -475,6 +519,8 @@ document.addEventListener("DOMContentLoaded", function () {
         sourceMode = "include";
         ruleMode = "include";
         selectedSince = "";
+        includeSuppressed = false;
+        if (includeSuppressedCheckbox) includeSuppressedCheckbox.checked = false;
         searchInput.value = "";
         sinceFilterSelected.textContent = SINCE_LABELS[""];
         syncModeButtons();
@@ -497,10 +543,15 @@ document.addEventListener("DOMContentLoaded", function () {
       tableBody.innerHTML = '<tr><td colspan="5">No issues found.</td></tr>';
     } else {
       paginatedIssues.forEach((issue) => {
+        const details = issue.details || [];
+        const allSuppressed = details.length > 0 && details.every((d) => d.Suppressed);
         const row = tableBody.insertRow();
         row.classList.add("clickable");
+        if (allSuppressed) {
+          row.classList.add("suppressed-issue-row");
+        }
         row.addEventListener("click", () => {
-          openCombinedView(issue.bug_id, issue.details || []);
+          openCombinedView(issue.bug_id, details);
         });
 
         const cell1 = row.insertCell();
@@ -514,7 +565,7 @@ document.addEventListener("DOMContentLoaded", function () {
         bugLink.textContent = issue.bug_id;
         bugLink.addEventListener("click", (e) => {
           e.stopPropagation();
-          openCombinedView(issue.bug_id, issue.details || []);
+          openCombinedView(issue.bug_id, details);
           e.preventDefault();
         });
         cell1.appendChild(bugLink);
@@ -523,9 +574,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const findingsContainer = document.createElement("div");
         (issue.codes || []).forEach((code) => {
+          const matchingDetails = details.filter((d) => d.Code === code);
+          const isCodeSuppressed = matchingDetails.length > 0 && matchingDetails.every((d) => d.Suppressed);
           const findingSpan = document.createElement("span");
           findingSpan.textContent = code;
-          findingSpan.className = "finding-tag";
+          findingSpan.className = isCodeSuppressed
+            ? "finding-tag finding-tag-suppressed"
+            : "finding-tag";
+          const labelTitle = ruleLabelsByCode[code] ? `${code}: ${ruleLabelsByCode[code]}` : code;
+          if (isCodeSuppressed && matchingDetails[0].SuppressedReason) {
+            findingSpan.title = `${labelTitle} — Suppressed: ${matchingDetails[0].SuppressedReason}`;
+          } else {
+            findingSpan.title = labelTitle;
+          }
           findingsContainer.appendChild(findingSpan);
         });
         cell3.appendChild(findingsContainer);
@@ -586,6 +647,17 @@ document.addEventListener("DOMContentLoaded", function () {
     return bugId.replace(/[^a-zA-Z0-9-:]/g, "");
   }
 
+  function renderFindingsInto(findingsEl, details, bugId) {
+    if (!findingsEl) return;
+    findingsEl.textContent = "";
+    if (details.length > 0) {
+      findingsEl.appendChild(formatFindings(details, bugId));
+    } else {
+      findingsEl.textContent =
+        "No linter findings available for this vulnerability.";
+    }
+  }
+
   /**
    * Opens a detailed tab view split into Vulnerability JSON and Linter Findings columns.
    * Fetches full vulnerability record JSON from the same-origin endpoint and renders the interactive JSON tree.
@@ -594,10 +666,12 @@ document.addEventListener("DOMContentLoaded", function () {
    */
   function openCombinedView(bugId, details = []) {
     const safeBugId = sanitiseBugId(bugId);
+    const findingsJsonId = `findings-json-${safeBugId}`;
 
     const tabId = `details-${safeBugId}`;
     const existingTab = tabBarContainer.querySelector(`[data-tab="${tabId}"]`);
     if (existingTab) {
+      renderFindingsInto(document.getElementById(findingsJsonId), details, bugId);
       setActiveTab(tabId);
       return;
     }
@@ -620,7 +694,6 @@ document.addEventListener("DOMContentLoaded", function () {
     tabSwitch.appendChild(tabButton);
 
     const vulnJsonId = `vuln-json-${safeBugId}`;
-    const findingsJsonId = `findings-json-${safeBugId}`;
     const copyButtonId = `copy-json-${safeBugId}`;
 
     const tabContent = document.createElement("div");
@@ -702,16 +775,7 @@ document.addEventListener("DOMContentLoaded", function () {
         ).textContent = `Error: ${err.message}`;
       });
 
-    const findingsEl = document.getElementById(findingsJsonId);
-    if (findingsEl) {
-      if (details.length > 0) {
-        findingsEl.textContent = "";
-        findingsEl.appendChild(formatFindings(details, bugId));
-      } else {
-        findingsEl.textContent =
-          "No linter findings available for this vulnerability.";
-      }
-    }
+    renderFindingsInto(document.getElementById(findingsJsonId), details, bugId);
   }
 
   /**
@@ -748,9 +812,30 @@ document.addEventListener("DOMContentLoaded", function () {
     const tbody = table.createTBody();
     details.forEach((finding) => {
       const row = tbody.insertRow();
-      row.className = 'clickable-finding-row';
-      row.insertCell().textContent = finding.Code || '';
-      row.insertCell().textContent = finding.Message || '';
+      row.className = finding.Suppressed
+        ? 'clickable-finding-row suppressed-finding-row'
+        : 'clickable-finding-row';
+
+      const codeCell = row.insertCell();
+      codeCell.appendChild(document.createTextNode(finding.Code || ''));
+      if (finding.Code && ruleLabelsByCode[finding.Code]) {
+        codeCell.title = ruleLabelsByCode[finding.Code];
+      }
+      if (finding.Suppressed) {
+        const badge = document.createElement('span');
+        badge.className = 'suppressed-badge';
+        badge.textContent = 'Suppressed';
+        codeCell.appendChild(badge);
+      }
+
+      const messageCell = row.insertCell();
+      messageCell.appendChild(document.createTextNode(finding.Message || ''));
+      if (finding.Suppressed && finding.SuppressedReason) {
+        const reasonEl = document.createElement('div');
+        reasonEl.className = 'suppressed-reason';
+        reasonEl.textContent = finding.SuppressedReason;
+        messageCell.appendChild(reasonEl);
+      }
       
       const actionCell = row.insertCell();
       actionCell.className = 'action-cell';
@@ -820,8 +905,62 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   /**
+   * Checks whether a dot-separated JSON path traverses a `database_specific` field.
+   * @param {string} path - Dot-separated JSON path.
+   * @returns {boolean} True if any segment of the path is `database_specific`.
+   */
+  function isDatabaseSpecificPath(path) {
+    return path.split('.').includes('database_specific');
+  }
+
+  /**
+   * Finds JSON paths to overlapping `introduced` and `fixed` events matching a target value.
+   * Only inspects `affected[].ranges[].events[]`, ignoring `database_specific` and other fields.
+   * @param {Object} vulnData - The vulnerability JSON data.
+   * @param {string} eventValue - The overlapping event value to locate.
+   * @returns {string[]} Found event field path strings.
+   */
+  function findOverlappingEventPaths(vulnData, eventValue) {
+    const exactPaths = [];
+    const fallbackPaths = [];
+    if (!vulnData || !Array.isArray(vulnData.affected)) return exactPaths;
+
+    for (let i = 0; i < vulnData.affected.length; i++) {
+      const affected = vulnData.affected[i];
+      if (!affected || !Array.isArray(affected.ranges)) continue;
+
+      for (let j = 0; j < affected.ranges.length; j++) {
+        const range = affected.ranges[j];
+        if (!range || !Array.isArray(range.events)) continue;
+
+        const introducedPaths = [];
+        const fixedPaths = [];
+        for (let k = 0; k < range.events.length; k++) {
+          const ev = range.events[k];
+          if (!ev || typeof ev !== 'object') continue;
+          if (ev.introduced === eventValue) {
+            introducedPaths.push(`affected.${i}.ranges.${j}.events.${k}.introduced`);
+          }
+          if (ev.fixed === eventValue) {
+            fixedPaths.push(`affected.${i}.ranges.${j}.events.${k}.fixed`);
+          }
+        }
+
+        if (introducedPaths.length > 0 && fixedPaths.length > 0) {
+          exactPaths.push(...introducedPaths, ...fixedPaths);
+        } else {
+          fallbackPaths.push(...introducedPaths, ...fixedPaths);
+        }
+      }
+    }
+
+    return exactPaths.length > 0 ? exactPaths : fallbackPaths;
+  }
+
+  /**
    * Extracts JSON paths from a linter finding message.
-   * Handles schema errors (SCH:xxx), quote/value matches (RNG:002), range types, and top-level properties (REC:xxx).
+   * Handles schema errors (SCH:xxx), overlapping events and unexpected range types (RNG:002),
+   * quote/value matches (excluding `database_specific`), and top-level properties (REC:xxx).
    * @param {Object} finding - Finding record with Code and Message properties.
    * @param {string} bugId - Vulnerability ID.
    * @returns {string[]} Array of target JSON path strings.
@@ -840,22 +979,8 @@ document.addEventListener("DOMContentLoaded", function () {
       paths.push(match[1]);
     }
 
-    // 2. Check for overlapping event values (RNG:002) or anything in quotes using O(1) indexed valueMap
-    const quoteRegex = /"([^"]+)"/g;
-    let quoteMatch;
-    while ((quoteMatch = quoteRegex.exec(finding.Message)) !== null) {
-      const value = quoteMatch[1];
-      if (!value.startsWith('{')) {
-        if (valueMap && valueMap[value]) {
-          paths.push(...valueMap[value]);
-        } else if (vulnData) {
-          const valuePaths = findPathsForValue(vulnData, value);
-          paths.push(...valuePaths);
-        }
-      }
-    }
-
-    // 3. Check for unexpected range type (RNG:002 case 2)
+    // 2. Check for unexpected range type (RNG:002 case 2) before generic quote matching
+    // so quoted keys/values inside the embedded range JSON (including database_specific) are not highlighted.
     const rngTypeRegex = /unexpected range type "[^"]+" for (\{[\s\S]*\})/;
     const rngTypeMatch = rngTypeRegex.exec(finding.Message);
     if (rngTypeMatch) {
@@ -868,9 +993,45 @@ document.addEventListener("DOMContentLoaded", function () {
       } catch (e) {
         console.error("Failed to parse range JSON from finding", e);
       }
+      return paths;
     }
 
-    // 4. Check for invalid top-level properties (REC:xxx)
+    // 3. Check for overlapping event values (RNG:002 case 1), scoped strictly to range events
+    // so matching values in database_specific or versions are ignored.
+    const overlappingEventRegex = /overlapping event:\s*"((?:[^"\\]|\\.)*)"/g;
+    let overlapMatch;
+    let matchedOverlappingEvent = false;
+    while ((overlapMatch = overlappingEventRegex.exec(finding.Message)) !== null) {
+      matchedOverlappingEvent = true;
+      let eventValue = overlapMatch[1];
+      try {
+        eventValue = JSON.parse(`"${overlapMatch[1]}"`);
+      } catch {
+        // Keep raw match if JSON unescaping fails.
+      }
+      paths.push(...findOverlappingEventPaths(vulnData, eventValue));
+    }
+    if (matchedOverlappingEvent) {
+      return paths;
+    }
+
+    // 4. Check for other quoted values using O(1) indexed valueMap (ignoring database_specific)
+    const quoteRegex = /"([^"]+)"/g;
+    let quoteMatch;
+    while ((quoteMatch = quoteRegex.exec(finding.Message)) !== null) {
+      const value = quoteMatch[1];
+      if (!value.startsWith('{')) {
+        let valuePaths = [];
+        if (valueMap && valueMap[value]) {
+          valuePaths = valueMap[value];
+        } else if (vulnData) {
+          valuePaths = findPathsForValue(vulnData, value);
+        }
+        paths.push(...valuePaths.filter((p) => !isDatabaseSpecificPath(p)));
+      }
+    }
+
+    // 5. Check for invalid top-level properties (REC:xxx)
     const invalidPropRegex = /Invalid ([a-zA-Z0-9_]+):/i;
     const invalidPropMatch = invalidPropRegex.exec(finding.Message);
     if (invalidPropMatch) {

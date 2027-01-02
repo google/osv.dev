@@ -263,24 +263,7 @@ func runWithConcurrencyControl(ctx context.Context, skipReqConcurrencySemaphore 
 	}
 }
 
-func isLocalRequest(req *http.Request) bool {
-	host, _, err := net.SplitHostPort(req.RemoteAddr)
-	if err != nil {
-		// If SplitHostPort fails, it might be a raw IP (though rare in RemoteAddr),
-		// or an empty string. Try parsing the whole string as an IP.
-		host = req.RemoteAddr
-	}
-
-	ip := net.ParseIP(host)
-	if ip == nil {
-		return false
-	}
-
-	// Check if it's a loopback address (covers 127.0.0.0/8 and ::1)
-	return ip.IsLoopback()
-}
-
-func prepareURL(req *http.Request, repoURL string) (string, error) {
+func prepareURL(repoURL string) (string, error) {
 	if repoURL == "" {
 		metrics.RecordGitterDataError(metrics.GitterErrorBadRepoURL)
 		return "", errors.New("missing url parameter")
@@ -292,11 +275,9 @@ func prepareURL(req *http.Request, repoURL string) (string, error) {
 		return "", fmt.Errorf("error parsing url: %w", err)
 	}
 
-	if !isLocalRequest(req) {
-		if u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "git" {
-			metrics.RecordGitterDataError(metrics.GitterErrorBadRepoURL)
-			return "", fmt.Errorf("unsupported protocol: %s", u.Scheme)
-		}
+	if u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "git" {
+		metrics.RecordGitterDataError(metrics.GitterErrorBadRepoURL)
+		return "", fmt.Errorf("unsupported protocol: %s", u.Scheme)
 	}
 
 	u.Host = strings.ToLower(u.Host)
@@ -339,17 +320,25 @@ func logRequestCompletion(ctx context.Context, endpoint string, start time.Time,
 
 func updateDiskMetrics(dir string) {
 	var stat syscall.Statfs_t
-	if err := syscall.Statfs(dir, &stat); err != nil {
+	if err := syscall.Statfs(dir, &stat); err == nil && stat.Bsize > 0 && stat.Blocks != 0 {
+		blockSize := float64(stat.Bsize)
+		usedBytes := float64(stat.Blocks-stat.Bfree) * blockSize
+		totalBytes := float64(stat.Blocks) * blockSize
+		metrics.GitterDiskUsedBytes.Set(usedBytes)
+		metrics.GitterDiskTotalBytes.Set(totalBytes)
+	}
+
+	entries, err := os.ReadDir(filepath.Join(dir, gitStoreFileName))
+	if err != nil {
 		return
 	}
-	if stat.Bsize <= 0 || stat.Blocks == 0 {
-		return
+	var repos int
+	for _, entry := range entries {
+		if entry.IsDir() {
+			repos++
+		}
 	}
-	blockSize := float64(stat.Bsize)
-	usedBytes := float64(stat.Blocks-stat.Bfree) * blockSize
-	totalBytes := float64(stat.Blocks) * blockSize
-	metrics.GitterDiskUsedBytes.Set(usedBytes)
-	metrics.GitterDiskTotalBytes.Set(totalBytes)
+	metrics.GitterReposCached.Set(float64(repos))
 }
 
 func getRepoDirName(repoURL string) string {
@@ -412,8 +401,7 @@ func main() {
 	concurrentLimit := flag.Int("concurrent-limit", 100, "Concurrent limit for unique requests")
 	flag.DurationVar(&repoTTL, "repo-cache-ttl", time.Hour, "Repository LRU cache time-to-live duration")
 	repoMaxCostStr := flag.String("repo-cache-max-cost", "1GiB", "Repository LRU cache max cost (in bytes)")
-	// 5 min is enough to remediate bursts of request for a given repository, while allowing 429 cooldowns / fixed permissions to be picked up quickly.
-	flag.DurationVar(&invalidRepoTTL, "invalid-repo-cache-ttl", 5*time.Minute, "Invalid repository cache time-to-live duration")
+	flag.DurationVar(&invalidRepoTTL, "invalid-repo-cache-ttl", time.Hour, "Invalid repository cache time-to-live duration")
 	flag.Int64Var(&invalidRepoCacheMaxEntries, "invalid-repo-cache-max-entries", 5000, "Invalid repository cache max entries")
 	flag.Parse()
 
@@ -520,7 +508,7 @@ func gitHandler(w http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
 	defer func() { logRequestCompletion(ctx, "/git", start, statusCode) }()
 
-	repoURL, err := prepareURL(req, req.URL.Query().Get("url"))
+	repoURL, err := prepareURL(req.URL.Query().Get("url"))
 	if err != nil {
 		statusCode = http.StatusBadRequest
 		http.Error(w, err.Error(), statusCode)
@@ -597,7 +585,7 @@ func cacheHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	repoURL, err := prepareURL(req, body.GetUrl())
+	repoURL, err := prepareURL(body.GetUrl())
 	if err != nil {
 		statusCode = http.StatusBadRequest
 		http.Error(w, err.Error(), statusCode)
@@ -644,7 +632,7 @@ func affectedCommitsHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	repoURL, err := prepareURL(req, body.GetUrl())
+	repoURL, err := prepareURL(body.GetUrl())
 	if err != nil {
 		statusCode = http.StatusBadRequest
 		http.Error(w, err.Error(), statusCode)
@@ -714,6 +702,7 @@ func affectedCommitsHandler(w http.ResponseWriter, req *http.Request) {
 		affectedCommits = repo.AffectedSingleBranch(ctx, se)
 	}
 	metrics.RecordGitterCommitsScanned(len(affectedCommits))
+	metrics.RecordGitterCommitRangeSize("/affected-commits", len(affectedCommits))
 
 	cherryPickedEvents := make([]*pb.Event, 0, len(cherrypicks.Introduced)+len(cherrypicks.Fixed)+len(cherrypicks.Limit))
 	for _, h := range cherrypicks.Introduced {
@@ -778,7 +767,7 @@ func tagsHandler(w http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
 	defer func() { logRequestCompletion(ctx, "/tags", start, statusCode) }()
 
-	repoURL, err := prepareURL(req, req.URL.Query().Get("url"))
+	repoURL, err := prepareURL(req.URL.Query().Get("url"))
 	if err != nil {
 		statusCode = http.StatusBadRequest
 		http.Error(w, err.Error(), statusCode)
@@ -890,7 +879,7 @@ func fileDiffsHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	repoURL, err := prepareURL(req, body.GetUrl())
+	repoURL, err := prepareURL(body.GetUrl())
 	if err != nil {
 		statusCode = http.StatusBadRequest
 		http.Error(w, err.Error(), statusCode)
@@ -964,7 +953,7 @@ func fileContentHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	repoURL, err := prepareURL(req, body.GetUrl())
+	repoURL, err := prepareURL(body.GetUrl())
 	if err != nil {
 		statusCode = http.StatusBadRequest
 		http.Error(w, err.Error(), statusCode)
@@ -1036,7 +1025,7 @@ func commitDiffsHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	repoURL, err := prepareURL(req, body.GetUrl())
+	repoURL, err := prepareURL(body.GetUrl())
 	if err != nil {
 		statusCode = http.StatusBadRequest
 		http.Error(w, err.Error(), statusCode)
@@ -1094,6 +1083,7 @@ func commitDiffsHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	metrics.RecordGitterCommitsScanned(len(commits))
+	metrics.RecordGitterCommitRangeSize("/commit-diffs", len(commits))
 
 	pbCommits := make([]*pb.CommitDiff, 0, len(commits))
 	for _, c := range commits {
